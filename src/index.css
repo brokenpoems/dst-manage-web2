@@ -1,44 +1,192 @@
-.ant-pro-card {
-    border-radius: 12px;
+/* 全局设计规范变量 */
+:root {
+    --app-font-size: 14px;
+    --app-font-size-sm: 12px;
+    --app-section-title-size: 15px;
+    --app-radius: 8px;
+    --app-radius-lg: 12px;
+    --app-gap-xs: 8px;
+    --app-gap-sm: 12px;
+    --app-gap-md: 16px;
+    --app-gap-lg: 24px;
+    --app-page-padding: 24px;
+    --app-card-padding: 16px;
+    --app-control-height: 32px;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    font-size: var(--app-font-size);
+    line-height: 1.5715;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* 统一卡片视觉 */
+#root .ant-pro-card {
+    border-radius: var(--app-radius-lg);
+}
+
+#root .ant-pro-card > .ant-pro-card-body {
+    padding: var(--app-card-padding);
+}
+
+#root .ant-pro-card .ant-pro-card-title {
+    font-size: var(--app-section-title-size);
+    font-weight: 600;
+}
+
+#root .ant-card {
+    border-radius: var(--app-radius-lg);
+}
+
+#root .ant-card:not(.ant-card-small) .ant-card-head {
+    min-height: 48px;
+    padding: 0 var(--app-card-padding);
+}
+
+#root .ant-card .ant-card-head-title {
+    font-size: var(--app-section-title-size);
+    font-weight: 600;
+}
+
+#root .ant-card .ant-card-body {
+    padding: var(--app-card-padding);
+}
+
+#root .ant-card-small .ant-card-head {
+    min-height: 40px;
+    padding: 0 12px;
+}
+
+#root .ant-card-small .ant-card-head-title {
+    font-size: 14px;
+}
+
+#root .ant-card-small .ant-card-body {
+    padding: 12px;
+}
+
+#root .dst.ant-card .ant-card-body {
+    padding: 12px;
+}
+
+/* 统一标题与分隔间距 */
+h4 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+h5 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+#root .ant-divider-horizontal {
+    margin: var(--app-gap-md) 0;
+}
+
+#root .ant-form-item {
+    margin-bottom: var(--app-gap-md);
+}
+
+/* 统一导航与表格细节 */
+#root .ant-tabs-top > .ant-tabs-nav {
+    margin-bottom: var(--app-gap-md);
+}
+
+#root .ant-table-wrapper .ant-table-thead > tr > th {
+    font-weight: 600;
+}
+
+.ant-list-split .ant-list-item {
+    border-block-end: 0;
+}
+
+.ant-list-split.ant-list-something-after-last-item .ant-spin-container > .ant-list-items > .ant-list-item:last-child {
+    border-block-end: 0;
 }
 
 .ant-btn-color-primary {
     box-shadow: none;
 }
 
-.dst.ant-card .ant-card-body {
-    padding: 12px;
+/* 全局滚动条样式，适配面板浅色/深色主题 */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(127, 127, 127, 0.45) transparent;
 }
 
-.ant-list-split .ant-list-item {
-     border-block-end: 0;
+*::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
 }
 
-.ant-list-split.ant-list-something-after-last-item .ant-spin-container>.ant-list-items>.ant-list-item:last-child {
-    border-block-end: 0;
+*::-webkit-scrollbar-track {
+    background: transparent;
 }
-/*.ant-pro-layout .ant-layout-sider.ant-pro-sider {*/
-/*    background: #0D0D0D;*/
-/*}*/
 
-/*.ant-input-outlined {*/
-/*    background: rgba(255, 255, 255, 0.22);*/
-/*    border-width: 0.6px;*/
-/*    border-style: solid;*/
-/*    border-color: #d9d9d9;*/
-/*}*/
+*::-webkit-scrollbar-thumb {
+    background-color: rgba(127, 127, 127, 0.4);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
 
-/*.ant-select-selector .ant-select-selection-search-input {*/
-/*    background: rgba(255, 255, 255, 0.22);*/
-/*    border-width: 0.6px;*/
-/*    border-style: solid;*/
-/*    border-color: #d9d9d9;*/
-/*}*/
+*::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(127, 127, 127, 0.65);
+}
 
+*::-webkit-scrollbar-corner {
+    background: transparent;
+}
 
-/*.ant-input-number .ant-input-number-input {*/
-/*    background: rgba(255, 255, 255, 0.22);*/
-/*    border-width: 0.6px;*/
-/*    border-style: solid;*/
-/*    border-color: #d9d9d9;*/
-/*}*/
+/* 中等屏幕适配 */
+@media (max-width: 1200px) {
+    :root {
+        --app-page-padding: 16px;
+    }
+
+    #root .ant-pro-page-container-children-container {
+        padding-inline: var(--app-page-padding) !important;
+    }
+}
+
+/* 移动端适配 */
+@media (max-width: 768px) {
+    :root {
+        --app-page-padding: 12px;
+        --app-card-padding: 12px;
+    }
+
+    #root .ant-pro-page-container-children-container {
+        padding-inline: var(--app-page-padding) !important;
+        padding-block: 12px !important;
+    }
+
+    #root .ant-pro-card > .ant-pro-card-body {
+        padding: var(--app-card-padding);
+    }
+
+    #root .ant-card .ant-card-body {
+        padding: var(--app-card-padding);
+    }
+
+    #root .ant-card .ant-card-head {
+        padding: 0 var(--app-card-padding);
+    }
+
+    #root .ant-divider-horizontal {
+        margin: var(--app-gap-sm) 0;
+    }
+}

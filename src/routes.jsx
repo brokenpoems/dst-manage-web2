@@ -15,8 +15,6 @@ const Mod = lazy(() => import('./pages/Mod/index.jsx'));
 const PlayerLog = lazy(() => import('./pages/PlayerLog/index.jsx'));
 const Layout = lazy(() => import('./layout/index'));
 const Dashboard = lazy(() => import('./pages/Dashboard/index.jsx'));
-const Preinstall = lazy(() => import('./pages/Tool/Preinstall/index.jsx'));
-const Assembly = lazy(() => import('./pages/Tool/Assembly/index.jsx'));
 const ClusterIni = lazy(() => import('./pages/Home/ClusterIni/index'));
 const Page404 = lazy(() => import('./pages/Page404/index'));
 const DstMapData = lazy(() => import('./pages/DstData/DstMapData'));
@@ -29,6 +27,12 @@ const AddMod = lazy(() => import('./pages/Mod/AddMod/index.jsx'));
 const Level2 = lazy(() => import('./pages/Level2/index'));
 const ModViewer = lazy(() => import('./pages/ModViewer/index'));
 const FlPatch = lazy(() => import('./pages/FlPatch'));
+const ServiceLog = lazy(() => import('./pages/ServiceLog/index.jsx'));
+const ModManager = lazy(() => import('./pages/ModManager/index.jsx'));
+const WorldTemplate = lazy(() => import('./pages/WorldTemplate/index.jsx'));
+const WorldCreate = lazy(() => import('./pages/WorldCreate/index.jsx'));
+const RunningWorlds = lazy(() => import('./pages/System/RunningWorlds/index.jsx'));
+const ArchiveManage = lazy(() => import('./pages/ArchiveManage/index.jsx'));
 
 export default function Routes() {
     const routes = useRoutes([
@@ -36,8 +40,8 @@ export default function Routes() {
             path: '/',
             element: <Layout/>,
             children: [
-                {element: <Navigate to="/panel"/>, index: true,},
-                {path: 'dashboard', element: <Dashboard/>},
+                {element: <Navigate to="/levels/levels"/>, index: true,},
+                {path: 'dashboard', element: <iframe src="/api/dashboard/page" title="Dashboard" style={{width: '100%', height: 'calc(100vh - 120px)', border: 0}}/>},
                 {path: 'playerLog', element: <PlayerLog/>},
                 {path: 'mod', element: <Mod/>},
                 {path: 'panel', element: <Panel/>},
@@ -55,14 +59,21 @@ export default function Routes() {
                     path: 'levels',
                     children: [
                         {path: 'levels', element: <Level2/>},
-                        {path: 'selectorMod', element: <Assembly/>},
-                        {path: 'preinstall', element: <Preinstall/>},
+                        {path: 'archiveLog', element: <PlayerLog/>},
+                        {path: 'worldCreate', element: <WorldCreate/>},
                         {path: 'genMap', element: <DstMapData/>},
                     ]
                 },
                 {path: 'backup', element: <Backup/>},
                 {path: 'setting', element: <Setting/>},
+                {path: 'serviceLog', element: <ServiceLog/>},
+                {path: 'archiveManage', element: <ArchiveManage/>},
+                {path: 'modManager', element: <ModManager/>},
+                {path: 'worldTemplate', element: <WorldTemplate/>},
+                {path: 'runningWorlds', element: <RunningWorlds/>},
                 {path: 'fl-patch', element: <FlPatch/>},
+                {path: 'luajit', element: <iframe src="/api/luajit/page" title="LuaJIT 加速" style={{width: '100%', height: 'calc(100vh - 120px)', border: 0}}/>},
+                {path: 'collection', element: <iframe src="/api/collection/page" title="合集订阅" style={{width: '100%', height: 'calc(100vh - 120px)', border: 0}}/>},
                 {path: 'github', element: <Github/>},
                 {path: 'help', element: <Help/>},
                 {path: 'lobby', element: <DstServerList/>},

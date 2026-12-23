@@ -72,7 +72,6 @@ const dstRoles: Record<string, string> = {
     wormwood: './assets/dst/wormwood_inv.png',
     wurt: './assets/dst/wurt_inv.png',
     wanda: './assets/dst/wanda_inv.png',
-    wonkey: './assets/dst/wonkey_inv.png',
     mod: './assets/dst/mod_ch_inv.png',
     "": './assets/dst/unknown_ch_inv.png',
 

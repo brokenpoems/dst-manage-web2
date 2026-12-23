@@ -1,5 +1,5 @@
 import {LockOutlined, UserOutlined} from '@ant-design/icons';
-import {Button, Checkbox, Form, Input, message, Space, Tooltip, Typography} from 'antd';
+import {Button, Checkbox, Form, Input, message, Tooltip, Typography} from 'antd';
 
 import {Navigate, useNavigate} from "react-router-dom"
 import {http} from '../../utils/http';
@@ -20,6 +20,7 @@ interface LoginFormValues {
     username: string;
     password: string;
     remember?: boolean;
+    totpCode?: string;
 }
 
 // 登录 API 响应数据类型
@@ -36,13 +37,16 @@ interface RememberedCredentials {
 }
 
 const StyledContent = {
-    maxWidth: 380,
+    maxWidth: 420,
+    width: '100%',
     margin: 'auto',
-    height: '100vh',
+    minHeight: '100vh',
+    padding: '24px 16px',
     display: 'flex',
     justifyContent: 'center',
     flexDirection: 'column' as const,
-    alignItems: 'center'
+    alignItems: 'center',
+    boxSizing: 'border-box' as const,
 }
 
 // Base64 编码函数
@@ -66,6 +70,7 @@ const Login: React.FC = () => {
     const [form] = Form.useForm<LoginFormValues>();
 
     const [isFirstTime, setIsFirstTime] = useState<boolean>(false);
+    const [totpRequired, setTotpRequired] = useState<boolean>(false);
 
     useEffect(() => {
         isFirstApi().then(data => {
@@ -76,6 +81,17 @@ const Login: React.FC = () => {
             }
         })
         setIsFirstTime(false)
+    }, [])
+
+    useEffect(() => {
+        fetch('/api/login/totp-required', {credentials: 'same-origin', cache: 'no-store'})
+            .then(resp => resp.json())
+            .then(data => {
+                if (data && data.code === 200 && data.data) {
+                    setTotpRequired(!!data.data.required)
+                }
+            })
+            .catch(() => {})
     }, [])
 
     // 加载记住的凭证
@@ -102,11 +118,15 @@ const Login: React.FC = () => {
         // 2.登录
         const loginResponse = await http.post<ApiResponse<LoginResponseData>>("/api/login", {
             username: values.username,
-            password: values.password
+            password: values.password,
+            totpCode: values.totpCode || ""
         })
-        const loginResponseData = loginResponse.data
+        const loginResponseData: any = loginResponse.data
         if (loginResponseData.code !== 200) {
-            message.error(t('login.failed'))
+            if (loginResponseData.data && loginResponseData.data.requiresTotp) {
+                setTotpRequired(true)
+            }
+            message.error(loginResponseData.msg && loginResponseData.msg !== "User authentication failed" ? loginResponseData.msg : t('login.failed'))
             return
         }
         console.log("values", values)
@@ -154,9 +174,8 @@ const Login: React.FC = () => {
     const Content = () => {
         return (
             <div style={StyledContent}>
-                <ProCard>
-                    <Title level={3}>{t('loginTitle')}</Title>
-                    <br/>
+                <ProCard style={{width: '100%'}}>
+                    <Title level={3} style={{marginTop: 0, marginBottom: 20}}>{t('loginTitle')}</Title>
                     <Form
                         form={form}
                         onFinish={onFinish}
@@ -187,6 +206,23 @@ const Login: React.FC = () => {
                                 placeholder={t('init.password.placeholder')}
                             />
                         </Form.Item>
+                        {totpRequired ? (
+                            <Form.Item
+                                name="totpCode"
+                                rules={[
+                                    {required: true, message: '请输入 TOTP 验证码'},
+                                    {pattern: /^\d{6}$/, message: 'TOTP 验证码为 6 位数字'},
+                                ]}
+                            >
+                                <Input
+                                    prefix={<LockOutlined className="site-form-item-icon"/>}
+                                    placeholder="TOTP 验证码（6 位数字）"
+                                    maxLength={6}
+                                    autoComplete="one-time-code"
+                                    inputMode="numeric"
+                                />
+                            </Form.Item>
+                        ) : null}
                         <Form.Item
                             name="remember"
                             valuePropName="checked"
@@ -198,21 +234,12 @@ const Login: React.FC = () => {
                             </Checkbox>
                         </Form.Item>
                         <Form.Item>
-                            <div
-                                style={{
-                                    marginBlockEnd: 36,
-                                }}
-                            >
+                            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16}}>
                                 <Tooltip title={t('login.forgotPassword.tooltip')}>
-                                    <a style={{float: 'left',}}>
-                                        {t('login.forgotPassword.button')}
-                                    </a>
+                                    <a>{t('login.forgotPassword.button')}</a>
                                 </Tooltip>
-                                <Space wrap style={{float: 'right',}}>
-                                    <ToggleTheme/>
-                                </Space>
+                                <ToggleTheme/>
                             </div>
-                            <br/>
                             <Button type="primary" htmlType="submit" className="login-form-button">
                                 {t('web.login')}
                             </Button>

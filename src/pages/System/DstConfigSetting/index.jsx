@@ -13,11 +13,13 @@ import {
     Tooltip,
     Alert, Card
 } from 'antd';
+import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import i18next from "../../../locales/i18n.tsx";
 import PageBoundary from "../../../components/PageBoundary";
 
 import {readDstConfigSync, writeDstConfigSync} from "../../../api/dstConfigApi.jsx";
+import {http} from "../../../utils/http";
 
 const MarkdownRender = React.lazy(() => import("../../Help/MarkdownRender.jsx"));
 
@@ -27,6 +29,50 @@ const onFinishFailed = (errorInfo) => {
 };
 
 const { Title, Paragraph} = Typography;
+
+
+const Maintenance = () => {
+    const {t} = useTranslation()
+    const {cluster} = useParams()
+    const [repairing, setRepairing] = useState(false)
+
+    const repairModDownload = async () => {
+        setRepairing(true)
+        try {
+            const resp = await http.post('/api/game/mod-download/repair', null, {headers: {Cluster: cluster}})
+            const body = resp.data
+            if (body && body.code === 200) {
+                message.success(t('panel.repairModDownload.success'))
+            } else {
+                message.error((body && body.msg) || t('panel.repairModDownload.error'))
+            }
+        } catch (error) {
+            message.error(error.response?.data?.msg || t('panel.repairModDownload.error'))
+        } finally {
+            setRepairing(false)
+        }
+    }
+
+    const btnStyle = {height: 'auto', minHeight: 32, whiteSpace: 'normal', lineHeight: 1.4, padding: '4px 12px'}
+
+    return (
+        <div style={{marginBottom: '16px'}}>
+            <Alert
+                style={{marginBottom: '12px'}}
+                message="以下为整个服务器的全局维护操作，会影响所有存档共用的饥荒服务端与 steamclient 动态库，请确认没有关键世界正在运行。"
+                type="warning"
+                showIcon
+            />
+            <Space size={16} wrap>
+                <Tooltip title={t('panel.repairModDownload.tip')}>
+                    <Button loading={repairing} style={btnStyle} onClick={repairModDownload}>
+                        {t('panel.repairModDownload')}
+                    </Button>
+                </Tooltip>
+            </Space>
+        </div>
+    )
+}
 
 export default () => {
 
@@ -147,6 +193,7 @@ export default () => {
                            message={t('setting.dstConfig.containerMode.tips')}
                            type="warning" showIcon/>
                 )}
+                <Maintenance/>
                 <Form
                     onFinish={onFinish}
                     onFinishFailed={onFinishFailed}
@@ -195,6 +242,20 @@ export default () => {
                             <Input disabled={data.container_mode}/>
                         </Form.Item>
                         <Form.Item
+                            label="网络代理"
+                            name="steamcmdProxy"
+                            tooltip="更新游戏、下载模组以及 LuaJIT 加速下载时使用的 HTTP 代理，例如 http://127.0.0.1:7890，留空则不使用代理"
+                        >
+                            <Input placeholder="http://127.0.0.1:7890"/>
+                        </Form.Item>
+                        <Form.Item
+                            label="GitHub PAT"
+                            name="githubToken"
+                            tooltip="GitHub Personal Access Token，用于 LuaJIT 加速获取 GitHub Release 最新版本，避免匿名请求触发 API 频率限制；留空时回退使用环境变量 GITHUB_TOKEN"
+                        >
+                            <Input.Password placeholder="ghp_xxxxxxxxxxxx（可选）" autoComplete="off"/>
+                        </Form.Item>
+                        <Form.Item
                             label={t('setting.dstConfig.force_install_dir')}
                             name="force_install_dir"
                             rules={[
@@ -231,19 +292,6 @@ export default () => {
                             ]}
                         >
                             <Input placeholder={t('setting.dstConfig.mod_download_path.placeholder')}/>
-                        </Form.Item>
-                        <Form.Item
-                            label={t('setting.dstConfig.cluster')}
-                            name="cluster"
-                            rules={[
-                                {
-                                    required: true,
-                                    message: t('setting.dstConfig.cluster.required'),
-                                },
-                            ]}
-                            tooltip={t('setting.dstConfig.cluster.tooltip')}
-                        >
-                            <Input placeholder={t('setting.dstConfig.cluster.placeholder')} disabled={data.container_mode}/>
                         </Form.Item>
                         {activeTab === 'custom' && <div>
                             <Form.Item
@@ -290,7 +338,6 @@ export default () => {
                         <Form.Item
                             label={t('setting.dstConfig.bin')}
                             name="bin"
-                            extra={!loading && !data.fl_patch_supported ? <Alert type="warning" showIcon message={t('setting.dstConfig.bin.patch.disabledHint')}/> : undefined}
                             rules={[
                                 {
                                     required: true,
@@ -301,20 +348,11 @@ export default () => {
                             <Radio.Group>
                                 <Radio value={32}>{t('setting.dstConfig.bin.32')}</Radio>
                                 <Radio value={64}>{t('setting.dstConfig.bin.64')}</Radio>
-                                <Tooltip title={t('setting.dstConfig.bin.patch.tooltip')}>
-                                    <Radio value={164} disabled={!data.fl_patch_supported}>{t('setting.dstConfig.bin.64patch')}</Radio>
-                                </Tooltip>
-                                <Tooltip title={t('setting.dstConfig.bin.luajit.tooltip')}>
-                                    <Radio value={100}>luajit</Radio>
-                                </Tooltip>
-                                <Tooltip title={t('setting.dstConfig.bin.patch.tooltip')}>
-                                    <Radio value={200} disabled={!data.fl_patch_supported}>{t('setting.dstConfig.bin.luajitpatch')}</Radio>
+                                <Tooltip title={t('setting.dstConfig.bin.arm64.tooltip')}>
+                                    <Radio value={2664}>arm64</Radio>
                                 </Tooltip>
                                 <Tooltip title={t('setting.dstConfig.bin.box86.tooltip')}>
                                     <Radio value={86}>box86</Radio>
-                                </Tooltip>
-                                <Tooltip title={t('setting.dstConfig.bin.arm64.tooltip')}>
-                                    <Radio value={2664}>arm64</Radio>
                                 </Tooltip>
                             </Radio.Group>
                         </Form.Item>

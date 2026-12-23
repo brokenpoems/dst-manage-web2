@@ -9,7 +9,6 @@ import {
     ProCard,
     ProConfigProvider,
     ProLayout,
-    // SettingDrawer,
 } from '@ant-design/pro-components';
 import {
     Typography,
@@ -30,24 +29,18 @@ import ToggleTheme from "./ToggleTheme.tsx";
 import {useTheme} from "../hooks/useTheme";
 import {useThemeConfigStore} from "../store/useThemeConfigStore";
 import {useUserStore} from "../store/useUserStore";
-import {Ad} from "../pages/Ad";
 import {getAntdLocale, syncDayjsLocale} from "../locales/antdLocale";
 
 const {Link} = Typography;
 
-
 export default () => {
 
-    const [settings, setSetting] = useState<Partial<ProSettings> | undefined>({
+    const [settings] = useState<Partial<ProSettings> | undefined>({
         fixSiderbar: true,
+        fixedHeader: true,
         layout: 'mix',
         splitMenus: false,
-        // "fixSiderbar": true,
-        // "layout": "side",
-        // "splitMenus": false,
-        // "navTheme": "light",
-        // "contentWidth": "Fluid",
-        // "fixedHeader": true
+        contentWidth: 'Fluid',
     });
     const firstPagePath = '/panel';
     const location = useLocation()
@@ -68,6 +61,21 @@ export default () => {
     const loading = useUserStore((state) => state.loading)
     const fetchUser = useUserStore((state) => state.fetchUser)
     const clearUser = useUserStore((state) => state.clearUser)
+    const [currentArchive, setCurrentArchive] = useState('');
+
+    useEffect(() => {
+        const match = document.cookie.match(/(?:^|;\s*)dst_selected_cluster=([^;]*)/);
+        const cookieCluster = match ? decodeURIComponent(match[1]) : '';
+        if (cookieCluster) setCurrentArchive(cookieCluster);
+        fetch('/api/cluster/list', {credentials: 'same-origin', cache: 'no-store'})
+            .then(resp => resp.json())
+            .then(data => {
+                if (data?.code === 200 && data.data?.current_cluster) {
+                    setCurrentArchive(data.data.current_cluster);
+                }
+            })
+            .catch(() => {});
+    }, []);
 
     // Fetch user data when layout mounts
     useEffect(() => {
@@ -104,7 +112,18 @@ export default () => {
                         return document.getElementById('test-pro-layout') || document.body;
                     }}
                     theme={{
-                        "token": themeConfig
+                        token: {
+                            fontSize: 14,
+                            controlHeight: 32,
+                            borderRadius: 8,
+                            borderRadiusLG: 12,
+                            ...themeConfig,
+                        },
+                        components: {
+                            Card: {bodyPadding: 16},
+                            Table: {cellPaddingBlock: 10, cellPaddingInline: 12},
+                            Tabs: {horizontalItemPadding: '10px 0'},
+                        },
                     }}
                 >
                     <ProLayout
@@ -121,7 +140,7 @@ export default () => {
                             <div onClick={()=>{
                                 window.open('https://github.com/carrot-hu23/dst-admin-go', '_blank');
                             }} style={{cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px'}}>
-                                <Tag bordered={false} color={themeConfig.colorPrimary}>v{__APP_VERSION__}</Tag>
+                                <Tag bordered={false} color={themeConfig.colorPrimary}>v2.0+self</Tag>
                             </div>
                         )}
                         token={{
@@ -148,9 +167,9 @@ export default () => {
                                 }
                             })
                         }}
-                        title="Dst-admin-go"
+                        title="dst-admin-go"
                         avatarProps={{
-                            src: user?.photoURL || <Avatar style={{ backgroundColor: themeConfig.colorPrimary }}>{user?.displayName[0]}</Avatar>,
+                            src: user?.photoURL || '/api/user/avatar?default=1',
                             size: 'small',
                             title: user?.displayName,
                             render: (_props, dom) => {
@@ -178,54 +197,53 @@ export default () => {
                                 );
                             },
                         }}
-                        actionsRender={(props) => {
-                            if (props.isMobile) return [
-                                <div onClick={() => {
-                                    window.open('https://github.com/carrot-hu23/dst-admin-go', '_blank');
-                                }}><GithubFilled key="GithubFilled"/></div>,
-                                <ToggleLanguage/>,
-                                <ToggleTheme/>
-                            ];
+                        actionsRender={() => {
                             if (typeof window === 'undefined') return [];
                             return [
-                                <Ad/>,
-                                <div onClick={() => {
+                                <span
+                                    key="currentArchive"
+                                    title="当前面板操作的存档"
+                                    style={{
+                                        display: 'inline-flex', alignItems: 'center', maxWidth: 220,
+                                        height: 28, padding: '0 10px', borderRadius: 14,
+                                        border: '1px solid rgba(22,119,255,.35)', background: 'rgba(22,119,255,.08)',
+                                        color: '#1677ff', fontSize: 12, whiteSpace: 'nowrap',
+                                        overflow: 'hidden', textOverflow: 'ellipsis',
+                                    }}
+                                >当前存档：{currentArchive || '-'}</span>,
+                                <div key="github" onClick={() => {
                                     window.open('https://github.com/carrot-hu23/dst-admin-go', '_blank');
-                                }}>
-                                    <GithubFilled key="GithubFilled"/></div>,
-                                <ToggleLanguage/>,
-                                <ToggleTheme/>
+                                }}><GithubFilled/></div>,
+                                <ToggleLanguage key="language"/>,
+                                <ToggleTheme key="theme"/>
                             ];
                         }}
-                        headerTitleRender={(logo, title, _) => {
-                            const defaultDom = (
-                                <Space wrap>
-                                    {logo}
-                                    {title}
-                                </Space>
-                            );
-                            if (typeof window === 'undefined') return defaultDom;
-                            if (document.body.clientWidth < 1400) {
-                                return defaultDom;
-                            }
-                            if (_.isMobile) return defaultDom;
-                            return (
-                                <>
-                                    {defaultDom}
-                                </>
-                            );
-                        }}
-                        onMenuHeaderClick={(e) => console.log(e)}
-                        menuItemRender={(item, dom) => (
-                            <div
-                                onClick={() => {
-                                    navigate(item.path as string)
-                                    setPathname(item.path || firstPagePath);
-                                }}
-                            >
-                                {dom}
-                            </div>
+                        headerTitleRender={(logo, title) => (
+                            <Space wrap>
+                                {logo}
+                                {title}
+                            </Space>
                         )}
+                        onMenuHeaderClick={(e) => console.log(e)}
+                        menuItemRender={(item, dom) => {
+                            const childPaths = ['/levels/levels', '/levels/archiveLog', '/levels/worldCreate', '/setting', '/serviceLog', '/archiveManage', '/runningWorlds', '/modManager', '/worldTemplate']
+                            const hasChildIcon = item.path && childPaths.includes(item.path) && item.icon
+                            return (
+                                <div
+                                    onClick={() => {
+                                        navigate(item.path as string)
+                                        setPathname(item.path || firstPagePath);
+                                    }}
+                                >
+                                    {hasChildIcon ? (
+                                        <span style={{display: 'inline-flex', alignItems: 'center', gap: 8}}>
+                                            <span className="ant-menu-item-icon" style={{fontSize: 14, minWidth: 14}}>{item.icon}</span>
+                                            <span>{item.name}</span>
+                                        </span>
+                                    ) : dom}
+                                </div>
+                            )
+                        }}
                         {...settings}
                     >
                         <PageContainer
@@ -242,22 +260,6 @@ export default () => {
                                     : <ProCard><Outlet/></ProCard>}
                             </PageBoundary>
                         </PageContainer>
-
-                        {/*
-                         <SettingDrawer
-                            pathname={pathname}
-                            enableDarkTheme
-                            getContainer={(e: any) => {
-                                if (typeof window === 'undefined') return e;
-                                return document.getElementById('test-pro-layout');
-                            }}
-                            settings={settings}
-                            onSettingChange={(changeSetting) => {
-                                setSetting(changeSetting);
-                            }}
-                            disableUrlParams={false}
-                        />
-                        */}
                     </ProLayout>
                 </ConfigProvider>
             </ProConfigProvider>

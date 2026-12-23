@@ -1,9 +1,13 @@
 import {
     AppstoreOutlined,
     CompassOutlined,
+    FileTextOutlined,
+    FolderAddOutlined,
+    SlidersOutlined,
     DashboardOutlined,
     DesktopOutlined,
     FolderOutlined,
+    FolderOpenOutlined,
     GithubOutlined,
     GlobalOutlined,
     HomeOutlined,
@@ -16,37 +20,8 @@ export default {
         routes: [
             {
                 path: '/dashboard',
-                name: 'menu.dashboard',
+                name: '总览',
                 icon: <DashboardOutlined />,
-                
-            },
-            {
-                path: '/panel',
-                name: 'menu.panel',
-                icon: <DesktopOutlined />,
-            },
-            {
-                path: '/home',
-                name: 'menu.home',
-                icon: <HomeOutlined />,
-                routes: [
-                    {
-                        path: '/home/clusterIni',
-                        name: 'menu.home.clusterIni',
-                    },
-                    {
-                        path: '/home/adminlist',
-                        name: 'menu.home.adminlist',
-                    },
-                    {
-                        path: '/home/whitelist',
-                        name: 'menu.home.whitelist',
-                    },
-                    {
-                        path: '/home/blacklist',
-                        name: 'menu.home.blacklist',
-                    },
-                ]
             },
             {
                 path: '/levels',
@@ -56,45 +31,56 @@ export default {
                     {
                         path: '/levels/levels',
                         name: 'menu.levels.levels',
+                        icon: <SlidersOutlined />,
                     },
                     {
-                        path: '/levels/selectorMod',
-                        name: 'menu.levels.selectorMod',
+                        path: '/levels/archiveLog',
+                        name: '存档日志',
+                        icon: <FileTextOutlined />,
                     },
                     {
-                        path: '/levels/preinstall',
-                        name: 'menu.levels.preinstall',
-                    },
-                    {
-                        path: '/levels/genMap',
-                        name: 'menu.levels.genMap',
+                        path: '/levels/worldCreate',
+                        name: '新建存档',
+                        icon: <FolderAddOutlined />,
                     },
                 ],
             },
             {
-                path: '/mod',
-                name: 'menu.mod',
-                icon: <GlobalOutlined />,
-            },
-            {
-                path: '/backup',
-                name: 'menu.backup',
-                icon: <FolderOutlined />,
-            },
-            {
-                path: '/playerLog',
-                name: 'menu.log',
-                icon: <TeamOutlined />,
-            },
-            {
-                path: '/setting',
-                name: 'menu.setting',
+                path: '/system',
+                name: '系统功能',
                 icon: <SettingOutlined />,
-            },
-            {
-                path: '/fl-patch',
-                name: 'FL 性能补丁',
-                icon: <ThunderboltOutlined />,
+                routes: [
+                    {
+                        path: '/setting',
+                        name: 'menu.setting',
+                        icon: <SettingOutlined />,
+                    },
+                    {
+                        path: '/serviceLog',
+                        name: '系统日志',
+                        icon: <FileTextOutlined />,
+                    },
+                    {
+                        path: '/archiveManage',
+                        name: '存档管理',
+                        icon: <FolderOpenOutlined />,
+                    },
+                    {
+                        path: '/runningWorlds',
+                        name: '运行中的世界',
+                        icon: <ThunderboltOutlined />,
+                    },
+                    {
+                        path: '/modManager',
+                        name: '模组管理',
+                        icon: <AppstoreOutlined />,
+                    },
+                    {
+                        path: '/worldTemplate',
+                        name: '存档模板',
+                        icon: <FolderOutlined />,
+                    },
+                ],
             },
             {
                 path: '/lobby',
@@ -114,7 +100,7 @@ export default {
         ],
     },
     location: {
-        pathname: '/panel',
+        pathname: '/levels/levels',
     },
     appList: [
         {

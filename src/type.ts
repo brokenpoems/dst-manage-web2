@@ -133,6 +133,7 @@ export interface ClusterIniFormValues {
   cluster_name: string;
   cluster_description?: string;
   game_mode: string;
+  cluster_intention?: string;
   customization_mode?: string;
   max_players?: number;
   cluster_password?: string;
