@@ -12,7 +12,6 @@
   "dependencies": {
     "@ant-design/icons": "^5.5.1",
     "@ant-design/pro-components": "^2.8.2",
-    "@emotion/css": "^11.13.5",
     "@types/lua-json": "^1.0.3",
     "antd": "^5.22.2",
     "axios": "^1.7.8",
@@ -20,7 +19,6 @@
     "echarts": "^5.5.1",
     "i18next": "^24.0.2",
     "i18next-browser-languagedetector": "^8.0.0",
-    "i18next-http-backend": "^3.0.1",
     "lodash": "^4.17.21",
     "lua-format": "^1.5.2",
     "lua-json": "^1.0.1",
@@ -31,7 +29,6 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^15.1.2",
-    "react-js-cron": "^5.0.1",
     "react-markdown": "^9.0.1",
     "react-router": "^7.0.1",
     "react-router-dom": "^7.0.1",
