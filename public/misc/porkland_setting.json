@@ -948,23 +948,6 @@
                 "always": "大量"
             }
         },
-        "resources": {
-            "order": 4,
-            "text": "资源再生",
-            "atlas": {
-                "width": 2048,
-                "height": 1024,
-                "item_size": 128
-            },
-            "items": {},
-            "desc": {
-                "never": "无",
-                "rare": "很少",
-                "default": "默认",
-                "often": "较多",
-                "always": "大量"
-            }
-        },
         "survivors": {
             "order": 2,
             "text": "冒险家",

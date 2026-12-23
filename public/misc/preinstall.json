@@ -35,17 +35,10 @@
     "src": "https://steamuserimages-a.akamaihd.net/ugc/790876534004578608/58E9B87D2075CDADFE400801169AE16F7639171E/?imw=268&imh=268&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=true"
   },
   {
-    "key": "lavaarenaHalloween",
-    "name": "万圣节熔炉",
-    "description": "万圣节熔炉",
-    "value": "万圣节熔炉",
-    "src": "https://steamuserimages-a.akamaihd.net/ugc/1782855511351837453/F5C16F4A0321818D29835655602F098FFA8B10C8/?imw=268&imh=268&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=true"
-  },
-  {
     "key": "seaFishing",
-    "name": "海钓",
-    "description": "海钓",
-    "value": "海钓",
+    "name": "海难",
+    "description": "海难 / 海岛地图（原海钓模式）",
+    "value": "海难",
     "src": "https://steamuserimages-a.akamaihd.net/ugc/1836905684467673290/D2C18D30813AF706A696DB7865F10430ADCE4581/?imw=637&imh=358&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=true"
   },
   {
