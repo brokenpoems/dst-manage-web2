@@ -1,13 +1,13 @@
-import {Alert, Button, Col, Image, message, Popconfirm, Row, Space, Tag} from "antd";
-import { genDstMapApi, hasWalrusHutPlainsApi } from "../../api/dstDataApi.ts";
+import {Alert, Button, Col, Image, message, Modal, Popconfirm, Row, Space, Tag} from "antd";
+import { deleteDstMapPreviewApi, genDstMapApi, hasWalrusHutPlainsApi, mapExistsApi } from "../../api/dstDataApi.ts";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-expect-error
 import { getLevelListApi } from "../../api/clusterLevelApi.jsx";
 import { useEffect, useState } from "react";
-import useIsMobile from "../../hooks/UseIsMobile";
+import useIsMobile from "../../hooks/useIsMobile";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-expect-error
-import {readLevelServerLogApi, sendCommandApi} from "../../api/level.jsx";
+import {readLevelServerLogApi, sendCommandApi} from "../../api/levelApi";
 import { useTranslation } from "react-i18next";
 import i18next from "../../locales/i18n.tsx";
 import { parse } from "lua-json";
@@ -39,6 +39,9 @@ export default () => {
 
     const [levels, setLevels] = useState<Level[]>([]);
     const [imageUrls, setImageUrls] = useState<string[]>([]);
+    const [generatedMap, setGeneratedMap] = useState<Record<string, boolean>>({});
+    const [generating, setGenerating] = useState(false);
+    const [deleting, setDeleting] = useState(false);
     const [hasWalrusHutPlainsMap, setHasWalrusHutPlainsMap] = useState<Record<string, boolean>>({});
     const [wasphive, setWasphive] = useState<string>();
 
@@ -72,7 +75,20 @@ export default () => {
                 });
 
                 setLevels(newLevels);
-                setImageUrls(newLevels.map(l => `/api/dst/map/image?levelName=${l.uuid}&t=${Date.now()}`));
+                const existsPairs = await Promise.all(newLevels.map(async l => {
+                    try {
+                        const existsResp: any = await mapExistsApi(l.uuid);
+                        return [l.uuid, !!(existsResp && existsResp.code === 200 && existsResp.data && existsResp.data.exists)] as [string, boolean];
+                    } catch {
+                        return [l.uuid, false] as [string, boolean];
+                    }
+                }));
+                const existsMap: Record<string, boolean> = {};
+                existsPairs.forEach(([uuid, exists]) => {
+                    existsMap[uuid] = exists;
+                });
+                setGeneratedMap(existsMap);
+                setImageUrls(newLevels.map(l => existsMap[l.uuid] ? `/api/dst/map/image?levelName=${l.uuid}&t=${Date.now()}` : ''));
 
                 // 仅对 location === 'forest' 的世界查询海象平原
                 await Promise.all(
@@ -105,21 +121,45 @@ export default () => {
         fetchLevels();
     }, []);
 
-    // 刷新所有图片
-    const refreshImage = () => {
-        setImageUrls(levels.map(l => `/api/dst/map/image?levelName=${l.uuid}&t=${Date.now()}`));
-    };
-
-    // 生成所有地图
+    // 生成地图预览：未生成时先确认，已生成后再次点击直接刷新
     const generateMaps = async () => {
+        if (!levels.length || generating) return;
+        const allExists = levels.every(l => !!generatedMap[l.uuid]);
+        if (!allExists) {
+            const confirmed = await new Promise<boolean>(resolve => {
+                Modal.confirm({
+                    title: '生成预览',
+                    content: '是否生成预览？',
+                    okText: t('panel.y'),
+                    cancelText: t('panel.n'),
+                    onOk: () => resolve(true),
+                    onCancel: () => resolve(false),
+                });
+            });
+            if (!confirmed) return;
+        }
+        setGenerating(true);
         try {
-            const results = await Promise.all(levels.map(l => genDstMapApi(l.uuid)));
-            const failed = results.some((resp: { code: number }) => resp.code !== 200);
+            const targets = allExists ? levels : levels.filter(l => !generatedMap[l.uuid]);
+            const results = await Promise.all(targets.map(l => genDstMapApi(l.uuid)));
+            const succeeded = targets.filter((l, idx) => results[idx] && (results[idx] as any).code === 200);
+            const failed = succeeded.length !== targets.length;
+            if (succeeded.length > 0) {
+                const nextGenerated = {...generatedMap};
+                succeeded.forEach(l => {
+                    nextGenerated[l.uuid] = true;
+                });
+                setGeneratedMap(nextGenerated);
+                setImageUrls(prev => levels.map((l, idx) => nextGenerated[l.uuid]
+                    ? `/api/dst/map/image?levelName=${l.uuid}&t=${Date.now()}`
+                    : (prev[idx] || '')));
+            }
             if (failed) {
                 message.warning(t('dstData.map.generateFailed'));
             } else {
                 message.success(t('dstData.map.generateSuccess'));
-                refreshImage();
+            }
+            if (succeeded.length > 0) {
                 // 生成成功后仅对 forest 世界重新查询海象平原
                 await Promise.all(
                     levels
@@ -130,8 +170,37 @@ export default () => {
         } catch (err) {
             console.error("生成地图失败", err);
             message.error(t('dstData.map.generateError'));
+        } finally {
+            setGenerating(false);
         }
     };
+
+    // 删除当前存档已生成的地图预览
+    const deleteMaps = async () => {
+        if (deleting) return;
+        setDeleting(true);
+        try {
+            const resp: any = await deleteDstMapPreviewApi();
+            if (resp && resp.code === 200) {
+                const cleared: Record<string, boolean> = {};
+                levels.forEach(l => {
+                    cleared[l.uuid] = false;
+                });
+                setGeneratedMap(cleared);
+                setImageUrls(levels.map(() => ''));
+                message.success(t('dstData.map.deleteSuccess'));
+            } else {
+                message.error(`${t('dstData.map.deleteError')}: ${resp?.msg || t('dstData.map.unknownError')}`);
+            }
+        } catch (err) {
+            console.error("删除地图预览失败", err);
+            message.error(t('dstData.map.deleteError'));
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    const hasGeneratedMap = levels.some(l => !!generatedMap[l.uuid]);
 
     // 重置世界
     const resetWorld = async (cluster: string, levelName: string) => {
@@ -172,9 +241,21 @@ export default () => {
         <>
             <div>
                 <Space size={24} wrap>
-                    <Button type="primary" onClick={generateMaps}>
-                        {t('backup.refresh')}
+                    <Button type="primary" loading={generating} onClick={generateMaps}>
+                        生成预览
                     </Button>
+                    <Popconfirm
+                        title={t('dstData.map.deleteConfirmTitle')}
+                        description={t('dstData.map.deleteConfirmDesc')}
+                        onConfirm={deleteMaps}
+                        okText={t('panel.y')}
+                        cancelText={t('panel.n')}
+                        disabled={!hasGeneratedMap || deleting}
+                    >
+                        <Button danger loading={deleting} disabled={!hasGeneratedMap || deleting}>
+                            {t('dstData.map.deletePreview')}
+                        </Button>
+                    </Popconfirm>
                     <div>
                         {levels.map(l => (
                             l.location === "forest" && (
@@ -207,7 +288,17 @@ export default () => {
                         <Image
                             width={isMobile ? 300 : 502}
                             height={isMobile ? 300 : 502}
-                            src={imageUrls[idx]}
+                            src={imageUrls[idx] || undefined}
+                            placeholder={<div style={{
+                                width: isMobile ? 300 : 502,
+                                height: isMobile ? 300 : 502,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                border: '1px dashed rgba(127,127,127,.4)',
+                                borderRadius: 8,
+                                color: 'rgba(127,127,127,.9)',
+                            }}>地图生成中或暂无可预览地图</div>}
                         />
                         <br />
                         <Popconfirm

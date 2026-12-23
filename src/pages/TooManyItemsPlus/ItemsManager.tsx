@@ -1,5 +1,5 @@
 import {useEffect, useState, useMemo, useCallback} from "react";
-import {Alert, Col, Image, Input, InputNumber, Row, Select, Space, Tabs, Skeleton, Empty} from "antd";
+import {Alert, Col, Image, Input, InputNumber, Row, Select, Space, Tabs, Skeleton, Empty, Typography} from "antd";
 import {useTranslation} from "react-i18next";
 import ItemsList from "./ItemsList";
 import {getCategoryLabel} from "../../utils/translate.ts";
@@ -36,6 +36,7 @@ export default function ItemsManager({
     const [kuId, setKuId] = useState<string>();
     const [amount, setAmount] = useState<number>(1);
     const [isLoadingPlayers, setIsLoadingPlayers] = useState<boolean>(true);
+    const [echoLog, setEchoLog] = useState<string>('');
 
     const playerList = usePlayerListStore((state) => state.playerList);
     const setPlayerList = usePlayerListStore((state) => state.setPlayerList);
@@ -95,7 +96,7 @@ export default function ItemsManager({
         return Object.keys(filteredData).map(key => ({
             key,
             label: getCategoryLabel(key),
-            children: <ItemsList levelName={levelName} items={filteredData[key]} kuId={kuId} amount={amount} />
+            children: <ItemsList levelName={levelName} items={filteredData[key]} kuId={kuId} amount={amount} onCommandOutput={setEchoLog} />
         }));
     }, [filteredData, levelName, kuId, amount]);
 
@@ -190,6 +191,23 @@ export default function ItemsManager({
                         <Empty description={t('tooManyItems.noMatchingItems')} />
                     ) : (
                         <Tabs items={tabItems} tabPosition="left" />
+                    )}
+                    {echoLog && (
+                        <>
+                            <br/>
+                            <Typography.Text strong>{t('panel.command.echo')}</Typography.Text>
+                            <pre style={{
+                                margin: '8px 0 0',
+                                padding: 10,
+                                borderRadius: 6,
+                                background: 'rgba(128, 128, 128, 0.12)',
+                                maxHeight: 200,
+                                overflow: 'auto',
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-all',
+                                fontSize: 12,
+                            }}>{echoLog}</pre>
+                        </>
                     )}
                 </>
             )}

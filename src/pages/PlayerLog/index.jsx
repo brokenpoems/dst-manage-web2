@@ -1,7 +1,7 @@
 import {useParams} from "react-router-dom";
-import React, {useRef, useState} from 'react';
+import React, {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import {ProConfigProvider, ProTable} from '@ant-design/pro-components';
-import {Button, ConfigProvider, Image, message, Popconfirm, Space, Tag} from 'antd';
+import {Button, ConfigProvider, Image, message, Popconfirm, Space, Tabs, Tag} from 'antd';
 
 import {useTranslation} from "react-i18next";
 import i18n from "i18next";
@@ -9,9 +9,12 @@ import i18n from "i18next";
 import {deleteLogs, getPlayerLog} from '../../api/playerLogApi.jsx';
 import {dstRoles, dstRolesMap} from '../../utils/dst.js';
 import {addBlackListPlayerListApi} from "../../api/playerApi.jsx";
-import style from "../DstServerList2/index.module.css";
+import style from "../DstServerList/index.module.css";
 import HiddenText from "../Home/HiddenText/HiddenText";
 import {getAntdLocale, getProIntl} from "../../locales/antdLocale";
+import {useLevelsStore} from "../../store/useLevelsStore";
+
+const ServerLog = lazy(() => import("../Panel/ServerLog/index.jsx"));
 
 
 export default ()=> {
@@ -36,6 +39,33 @@ export default ()=> {
     const [data, setData] = useState([]);
 
     const [selectedRowKeys, setSelectedRowKeys] = useState([]);
+    const [levelEnum, setLevelEnum] = useState({});
+
+    useEffect(() => {
+        fetch('/api/cluster/level', {credentials: 'same-origin'})
+            .then(resp => resp.json())
+            .then(resp => {
+                const enumMap = {};
+                const levelList = [];
+                ((resp && resp.data) || []).forEach(item => {
+                    const key = item.uuid || item.file || item.levelName;
+                    if (key) {
+                        enumMap[key] = {text: key};
+                        levelList.push({
+                            key,
+                            uuid: key,
+                            levelName: item.levelName || key,
+                            ps: item.ps,
+                            Ps: item.Ps,
+                            status: item.status,
+                        });
+                    }
+                });
+                setLevelEnum(enumMap);
+                useLevelsStore.getState().setLevels(levelList);
+            })
+            .catch(() => {});
+    }, []);
     const rowSelection = {
         selectedRowKeys,
         onChange: (selectedRowKeys, selectedRows) => {
@@ -105,6 +135,14 @@ export default ()=> {
             search: false
         },
         {
+            title: '世界',
+            dataIndex: 'levelName',
+            key: 'levelName',
+            ellipsis: true,
+            valueEnum: levelEnum,
+            render: (text, record) => <div>{record.levelName || '-'}</div>
+        },
+        {
             title: t('player.log.column.ip'),
             dataIndex: 'ip',
             key: 'ip',
@@ -168,51 +206,67 @@ export default ()=> {
     return (
         <>
             <ConfigProvider locale={currentLocale}>
-                        <ProConfigProvider intl={getProIntl(i18n.resolvedLanguage)}>
-                            <ProTable
-                                scroll={{
-                                    x: 500,
-                                }}
-                                // cardBordered
-                                columns={columns}
-                                actionRef={actionRef}
-                                rowSelection={rowSelection}
-                                request={async (params = {}, sort, filter) => {
-                                    const resp = await getPlayerLog(cluster, params)
-                                    setData(resp.data)
-                                    return {
-                                        data: resp.data.data,
-                                        success: true,
-                                        total: resp.data.total
-                                    };
-                                }}
-                                rowKey="ID"
-                                pagination={{
-                                    current: currentPage,
-                                    pageSize,
-                                    total: data.total,
-                                    onChange: setCurrentPage,
-                                    showSizeChanger: true,
-                                    onShowSizeChange: (current, size) => setPageSize(size),
-                                    // pageSizeOptions: [5, 10, 20 ,50, 100]
-                                }}
-                                headerTitle={t('player.log.title')}
-                                toolBarRender={() => [
-                                    <Button type="primary" danger onClick={() => {
-                                        deleteLogs("", {
-                                            ids: selectedRowKeys
-                                        }).then(resp => {
-                                            if (resp.code === 200) {
-                                                message.success(t('player.log.delete.ok'))
-                                                actionRef.current?.reload();
-                                            }
-                                        })
-                                    }}>
-                                        {t('player.log.delete')}
-                                    </Button>
-                                ]}
-                            />
-                        </ProConfigProvider>
+                <ProConfigProvider intl={getProIntl(i18n.resolvedLanguage)}>
+                    <Tabs
+                        items={[
+                            {
+                                key: 'server',
+                                label: t('panel.serverLog'),
+                                children: (
+                                    <Suspense fallback={null}>
+                                        <ServerLog/>
+                                    </Suspense>
+                                ),
+                            },
+                            {
+                                key: 'player',
+                                label: t('player.log.title'),
+                                children: (
+                                    <ProTable
+                                        scroll={{
+                                            x: 760,
+                                        }}
+                                        columns={columns}
+                                        actionRef={actionRef}
+                                        rowSelection={rowSelection}
+                                        request={async (params = {}, sort, filter) => {
+                                            const resp = await getPlayerLog(cluster, params)
+                                            setData(resp.data)
+                                            return {
+                                                data: resp.data.data,
+                                                success: true,
+                                                total: resp.data.total
+                                            };
+                                        }}
+                                        rowKey="ID"
+                                        pagination={{
+                                            current: currentPage,
+                                            pageSize,
+                                            total: data.total,
+                                            onChange: setCurrentPage,
+                                            showSizeChanger: true,
+                                            onShowSizeChange: (current, size) => setPageSize(size),
+                                        }}
+                                        toolBarRender={() => [
+                                            <Button type="primary" danger onClick={() => {
+                                                deleteLogs("", {
+                                                    ids: selectedRowKeys
+                                                }).then(resp => {
+                                                    if (resp.code === 200) {
+                                                        message.success(t('player.log.delete.ok'))
+                                                        actionRef.current?.reload();
+                                                    }
+                                                })
+                                            }}>
+                                                {t('player.log.delete')}
+                                            </Button>
+                                        ]}
+                                    />
+                                ),
+                            },
+                        ]}
+                    />
+                </ProConfigProvider>
             </ConfigProvider>
         </>
     )

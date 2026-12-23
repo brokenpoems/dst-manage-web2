@@ -173,6 +173,15 @@ export default () => {
             label: t('mod.UgcMod'),
             children: <UgcAcf />,
         },
+        {
+            key: '4',
+            label: '合集订阅',
+            children: <iframe
+                src="/api/collection/page?embed=1"
+                title="合集订阅"
+                style={{width: '100%', height: 'calc(100vh - 330px)', minHeight: '520px', border: 0}}
+            />,
+        },
     ];
 
     return (

@@ -1,12 +1,12 @@
 /* eslint-disable react/prop-types */
-import {useEffect, useState} from 'react';
-import {Row, Col, Card, Input, Pagination, Button, message, Empty, Spin} from 'antd';
-import {StarFilled} from '@ant-design/icons';
+import {useEffect, useRef, useState} from 'react';
+import {Row, Col, Card, Input, Pagination, Button, message, Empty, Spin, Progress, Tooltip} from 'antd';
+import {CloseOutlined, StarFilled} from '@ant-design/icons';
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 
-import {getModInfo, searchMod} from '../../../api/modApi.jsx';
-import {format} from "../../../utils/dateUitls";
+import {getModInfoAsync, getModSubscribeProgress, cancelModSubscribe, searchMod} from '../../../api/modApi.jsx';
+import {format} from "../../../utils/dateUtils";
 import {fShortenNumber} from "../../../utils/formatNumber";
 
 
@@ -136,41 +136,145 @@ export default ({addModList, authors}) => {
     const [total, setTotal] = useState(0)
     const [text, setText] = useState("")
     const [searching, setSearching] = useState(false)
+    const [subscribeJobs, setSubscribeJobs] = useState([])
+    const closedKeysRef = useRef(new Set())
 
     const [messageApi, contextHolder] = message.useMessage();
-    const {cluster} = useParams()
+    const params = useParams()
+    const cluster = params.cluster || decodeURIComponent(document.cookie.match(/(?:^|;\s*)dst_selected_cluster=([^;]*)/)?.[1] || '')
 
     useEffect(() => {
         updateModList("", page, pageSize)
     }, [])
 
+    const updateJobByKey = (key, patch) => {
+        setSubscribeJobs(prev => {
+            if (closedKeysRef.current.has(key)) return prev
+            return prev.map(job => {
+                if (job.key !== key) return job
+                if (job.status === 'cancelled' && patch.status && patch.status !== 'cancelled') return job
+                return {...job, ...patch}
+            })
+        })
+    }
+
+    const closeJob = (job) => {
+        closedKeysRef.current.add(job.key)
+        if (job.status === 'running' && job.jobId) {
+            cancelModSubscribe(job.jobId).catch(() => {})
+        }
+        setSubscribeJobs(prev => prev.filter(item => item.key !== job.key))
+    }
+
+    const cancelJob = (job) => {
+        if (!job?.jobId || job.cancelling || job.status !== 'running') return
+        updateJobByKey(job.key, {cancelling: true})
+        cancelModSubscribe(job.jobId).then(resp => {
+            if (resp?.code !== 200) {
+                message.warning(resp?.msg || '取消订阅失败')
+                updateJobByKey(job.key, {cancelling: false})
+                return
+            }
+            updateJobByKey(job.key, {status: 'cancelled', cancelling: false, message: '订阅已取消'})
+        }).catch(error => {
+            message.warning(error.response?.data?.msg || '取消订阅失败')
+            updateJobByKey(job.key, {cancelling: false})
+        })
+    }
+
     const subscribe = (modId, modName, addModList, setLoading) => {
-        messageApi.open({
-            type: 'loading',
-            content: `${t('mod.subscribing')} ${modName}`,
-            duration: 0,
-        });
+        const jobKey = `${modId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
         setLoading(true)
-        // message.info(`正在订阅 ${modName}`)
-        getModInfo(lang, cluster, modId).then(data => {
-            if (data?.code !== 200 || !data.data?.modid || data.data.modid !== String(modId)) {
-                message.warning(data?.msg || t('mod.subscribe.error'))
+        setSubscribeJobs(prev => [{
+            key: jobKey,
+            modid: String(modId),
+            modName,
+            name: modName,
+            status: 'running',
+            stage: 'info',
+            message: '正在准备订阅...',
+            progress: 0,
+        }, ...prev])
+        const updateJob = (patch) => {
+            updateJobByKey(jobKey, patch)
+        }
+        const isClosed = () => closedKeysRef.current.has(jobKey)
+        const finishError = (msg) => {
+            const text = msg || t('mod.subscribe.error')
+            if (!isClosed()) {
+                message.warning(text)
+                updateJob({status: 'error', message: text})
+            }
+            setLoading(false)
+        }
+        const finishCancelled = (msg) => {
+            if (!isClosed()) {
+                message.info(msg || '已取消订阅')
+                updateJob({status: 'cancelled', message: '订阅已取消', cancelling: false})
+            }
+            setLoading(false)
+        }
+        const applyResult = (data) => {
+            if (!data?.modid || data.modid !== String(modId)) {
+                finishError(t('mod.subscribe.error'))
                 return
             }
             addModList(current => {
-                const existing = current.find(item => item.modid === data.data.modid)
-                const subscribed = {...data.data, installed: true, enable: existing?.enable}
+                const existing = current.find(item => item.modid === data.modid)
+                const subscribed = {...data, installed: true, enable: existing?.enable}
                 return existing
                     ? current.map(item => item === existing ? subscribed : item)
                     : [...current, subscribed]
             })
-
-            message.success(`${t('mod.subscribe.ok')} ${modName}`)
-        }).catch(error => {
-            message.warning(error.response?.data?.msg || t('mod.subscribe.error'))
-        }).finally(() => {
-            messageApi.destroy()
+            if (!isClosed()) {
+                message.success(`${t('mod.subscribe.ok')} ${modName}`)
+            }
             setLoading(false)
+        }
+        getModInfoAsync(lang, cluster, modId).then(data => {
+            if (data?.code !== 200 || !data.data?.jobId) {
+                finishError(data?.msg || t('mod.subscribe.error'))
+                return
+            }
+            const jobId = data.data.jobId
+            if (isClosed()) {
+                cancelModSubscribe(jobId).catch(() => {})
+                setLoading(false)
+                return
+            }
+            updateJob({jobId})
+            const poll = () => {
+                getModSubscribeProgress(jobId).then(resp => {
+                    if (resp?.code !== 200 || !resp.data) {
+                        finishError(resp?.msg || t('mod.subscribe.error'))
+                        return
+                    }
+                    const p = resp.data
+                    updateJob({
+                        ...p,
+                        modid: p.modid || String(modId),
+                        modName: p.name || modName,
+                    })
+                    if (p.status === 'done') {
+                        applyResult(p.result)
+                        return
+                    }
+                    if (p.status === 'cancelled') {
+                        finishCancelled(p.message)
+                        return
+                    }
+                    if (p.status === 'error') {
+                        finishError(p.error || t('mod.subscribe.error'))
+                        return
+                    }
+                    setTimeout(poll, 500)
+                }).catch(error => {
+                    finishError(error.response?.data?.msg || t('mod.subscribe.error'))
+                })
+            }
+            poll()
+        }).catch(error => {
+            finishError(error.response?.data?.msg || t('mod.subscribe.error'))
         })
     }
 
@@ -219,6 +323,46 @@ export default ({addModList, authors}) => {
                 }}
             />
 
+            {subscribeJobs.length > 0 && <div style={{display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16}}>
+                {subscribeJobs.map(job => <Card key={job.key} size="small">
+                    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 8}}>
+                        <div style={{fontWeight: 600}}>
+                            模组订阅：{job.modName || job.name || job.modid}
+                        </div>
+                        <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+                            {job.status === 'error'
+                                ? <span style={{color: '#ff4d4f'}}>订阅失败</span>
+                                : job.status === 'done'
+                                    ? <span style={{color: '#52c41a'}}>订阅完成</span>
+                                    : job.status === 'cancelled'
+                                        ? <span style={{color: '#faad14'}}>已取消</span>
+                                        : <span>正在处理中...</span>}
+                            {job.status === 'running' && job.jobId && (
+                                <Button size="small" danger loading={job.cancelling} onClick={() => cancelJob(job)}>
+                                    取消订阅
+                                </Button>
+                            )}
+                            <Tooltip title={job.status === 'running' ? '关闭卡片并取消订阅' : '关闭卡片'}>
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    icon={<CloseOutlined/>}
+                                    onClick={() => closeJob(job)}
+                                />
+                            </Tooltip>
+                        </div>
+                    </div>
+                    <Progress
+                        percent={Math.round(job.progress || 0)}
+                        status={job.status === 'error' ? 'exception' : job.status === 'done' ? 'success' : job.status === 'cancelled' ? 'normal' : 'active'}
+                    />
+                    <div style={{fontSize: 12, opacity: 0.65}}>
+                        模组 ID：{job.modid || '-'}
+                        {job.message ? ` · ${job.message}` : ''}
+                    </div>
+                </Card>)}
+            </div>}
+
             <Spin spinning={searching}>
                 {modList.length === 0 && !searching ? (
                     <Empty
@@ -230,7 +374,7 @@ export default ({addModList, authors}) => {
                         <Row gutter={[16, 16]}>
                             {modList.map(modinfo => (
                                 <Col key={modinfo.id} xs={24} sm={8} md={8} lg={4} xl={4}>
-                                    <ModCard2 modinfo={modinfo} author={authors.get(String(modinfo.id))}
+                                    <ModCard2 modinfo={modinfo} author={authors?.get(String(modinfo.id)) || modinfo.author}
                                               addModList={addModList} subscribe={subscribe}/>
                                 </Col>
                             ))}

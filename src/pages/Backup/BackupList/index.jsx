@@ -24,30 +24,36 @@ const MyUploadFile = ({reload}) => {
     const [fileList, setFileList] = useState([]);
     const [uploading, setUploading] = useState(false);
 
-    const handleUpload = () => {
-        const formData = new FormData();
-        fileList.forEach(file => {
-            formData.append('file', file);
-        });
-
+    const handleUpload = async () => {
+        if (!fileList.length || uploading) return;
         setUploading(true);
-        // 发送上传请求
-        // 这里使用了axios库，你可以使用你喜欢的库
-        axios.post('/api/game/backup/upload', formData)
-            .then(response => {
-                console.log(response.data);
-                if (response?.data?.code === 200) {
-                    message.success(t('backup.upload.ok'))
+        const created = [];
+        try {
+            for (const file of fileList) {
+                const formData = new FormData();
+                formData.append('file', file);
+                const response = await axios.post('/api/cluster/archive/upload', formData);
+                const data = response?.data;
+                if (data && data.code === 200 && data.data && data.data.cluster) {
+                    created.push(data.data.cluster);
+                } else {
+                    throw new Error((data && data.msg) || t('panel.backup.error'));
                 }
+            }
+            message.success('已新建存档：' + created.join('、'));
+            setFileList([]);
+            reload();
+        } catch (error) {
+            message.error(error.response?.data?.msg || (error && error.message) || '上传存档失败');
+            if (error.response?.status === 409) reload();
+            if (created.length) {
+                message.success('已新建存档：' + created.join('、'));
                 setFileList([]);
-                setUploading(false);
-                reload()
-            })
-            .catch(error => {
-                message.error(error.response?.data?.msg || error.message);
-                if (error.response?.status === 409) reload();
-                setUploading(false);
-            });
+                reload();
+            }
+        } finally {
+            setUploading(false);
+        }
     };
 
     const handleRemove = file => {

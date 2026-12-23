@@ -130,6 +130,42 @@ async function saveAutoCheck2Api(cluster, data) {
     return response.data
 }
 
+async function getAutoModUpdateConfigApi() {
+    const url = `/api/auto/mod/update`
+    const response = await http.get(url)
+    return response.data
+}
+
+async function saveAutoModUpdateConfigApi(data) {
+    const payload = {
+        ...data,
+        enable: data.enable ? 1 : 0,
+    }
+    const url = `/api/auto/mod/update`
+    const response = await http.post(url, payload)
+    return response.data
+}
+
+async function getAutoModUpdateTasksApi(cluster) {
+    const response = await http.get('/api/auto/mod/update/tasks', {
+        timeout: 15000,
+        headers: {
+            'Cluster': cluster,
+        }
+    })
+    return response.data
+}
+
+async function deleteAutoModUpdateTaskApi(cluster, jobId) {
+    const response = await http.post('/api/auto/mod/update/tasks/delete', {jobId}, {
+        timeout: 15000,
+        headers: {
+            'Cluster': cluster,
+        }
+    })
+    return response.data
+}
+
 export {
     autoCheckStatusApi,
     enableAutoCheckMasterRunApi,
@@ -144,4 +180,8 @@ export {
 
     autoCheck2Api,
     saveAutoCheck2Api,
+    getAutoModUpdateConfigApi,
+    saveAutoModUpdateConfigApi,
+    getAutoModUpdateTasksApi,
+    deleteAutoModUpdateTaskApi,
 }

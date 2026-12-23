@@ -3,11 +3,9 @@ import React, {useState} from "react";
 import {Tabs} from "antd";
 import {useTranslation} from "react-i18next";
 import DstConfigSetting from "./DstConfigSetting/index.jsx";
-import TimedTask from "./TimedTask/index.jsx";
 import AutoGameUpdate from "./AutoGameUpdate/index.jsx";
-import AutoGameDown from "./AutoGameDown/index.jsx";
-import AutoModUpdate from "./AutoModUpdate/index.jsx";
 import ThemeSetting from "./ThemeSetting/index";
+import FlPatch from "../FlPatch";
 
 
 const System = () => {
@@ -23,28 +21,27 @@ const System = () => {
         },
         {
             key: '2',
-            label: t('setting.timedTask'),
-            children: <TimedTask active={activeTab === '2'}/>,
-        },
-        {
-            key: '3',
             label: t('setting.autoGameUpdate'),
             children: <AutoGameUpdate/>,
         },
         {
+            key: '3',
+            label: t('setting.theme'),
+            children: <ThemeSetting />,
+        },
+        {
             key: '4',
-            label: t('setting.autoGameDown'),
-            children: <AutoGameDown/>,
+            label: 'LuaJIT 加速（全局安装）',
+            children: <iframe
+                src="/api/luajit/page"
+                title="LuaJIT 加速"
+                style={{width: '100%', height: 'calc(100vh - 220px)', minHeight: '560px', border: 0}}
+            />,
         },
         {
             key: '5',
-            label: t('setting.autoModUpdate'),
-            children: <AutoModUpdate />,
-        },
-        {
-            key: '6',
-            label: t('setting.theme'),
-            children: <ThemeSetting />,
+            label: 'FL 性能补丁（全局安装）',
+            children: <FlPatch globalInstall/>,
         },
     ];
     return (

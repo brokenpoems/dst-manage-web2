@@ -1,4 +1,5 @@
 import {Button, message} from "antd";
+import {SaveOutlined} from "@ant-design/icons";
 import React, {useState} from "react";
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
@@ -32,6 +33,7 @@ export default ({block, style})=>{
             <Button
                 block={block}
                 type={'primary'}
+                icon={<SaveOutlined/>}
                     onClick={() => {
                         createBackupOnClick()
                     }}

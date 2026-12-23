@@ -3,7 +3,7 @@ import {Badge, Button, Drawer, message, Modal, Popconfirm, Space, Spin, Typograp
 import {useTranslation} from "react-i18next";
 import {useParams} from "react-router-dom";
 
-import {timestampToString} from "../../../utils/dateUitls";
+import {timestampToString} from "../../../utils/dateUtils";
 import {getModInfoFileApi, updateModApi} from "../../../api/modApi.jsx";
 import ModThumbnail from "../ModThumbnail.jsx";
 

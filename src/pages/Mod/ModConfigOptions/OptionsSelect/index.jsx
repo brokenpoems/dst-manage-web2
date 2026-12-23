@@ -5,7 +5,7 @@ import { FixedSizeList as List } from 'react-window';
 import {useTranslation} from "react-i18next";
 
 import Select2 from "../../component/Select2.jsx";
-import {generateUUID} from "../../../../utils/dateUitls";
+import {generateUUID} from "../../../../utils/dateUtils";
 
 const OptionSelect = ({mod, defaultConfigOptionsRef, modConfigOptionsRef}) => {
 

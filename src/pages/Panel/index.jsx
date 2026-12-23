@@ -3,7 +3,7 @@ import PageBoundary from "../../components/PageBoundary";
 import {useTranslation} from "react-i18next";
 import {Skeleton, Tabs} from 'antd';
 import {useLevelsStore} from "../../store/useLevelsStore.tsx";
-import {getLevelStatusApi} from "../../api/level.jsx";
+import {getLevelStatusApi} from "../../api/levelApi";
 import GameOperator from "./GameOperator/index.jsx";
 import {useParams} from "react-router-dom";
 

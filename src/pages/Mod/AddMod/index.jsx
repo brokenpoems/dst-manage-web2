@@ -54,7 +54,7 @@ export default () => {
         <Spin spinning={spinLoading} description={t('mod.add.loading')}>
             <Space size={8} wrap>
                 <Button type={"link"} icon={<ArrowLeftOutlined/>}
-                        onClick={() => navigate(`/mod`)}>
+                        onClick={() => navigate(`/modManager`)}>
                     {t('mod.back')}
                 </Button>
                 <Button type="primary" onClick={() => {

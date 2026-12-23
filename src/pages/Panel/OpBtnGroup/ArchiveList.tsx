@@ -1,4 +1,5 @@
 import {Button, Drawer} from "antd";
+import {CloudUploadOutlined} from "@ant-design/icons";
 import {useState} from "react";
 import {useTranslation} from "react-i18next";
 // @ts-ignore
@@ -18,7 +19,7 @@ export default ({block, style}) => {
 
     return (
         <>
-            <Button block={block} type="primary" onClick={showDrawer} style={style}>{t('panel.archive')}</Button>
+            <Button block={block} type="primary" icon={<CloudUploadOutlined/>} onClick={showDrawer} style={style}>{t('panel.archive')}</Button>
             <Drawer
                 closable={{ placement: 'end' }}
                 title={t('panel.archive')} onClose={onClose} open={open} width={1200}>

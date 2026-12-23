@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {useTranslation} from "react-i18next";
 import {Button, Drawer} from "antd";
+import {GlobalOutlined} from "@ant-design/icons";
 import DstMapData from "../../DstData/DstMapData";
 
 export default ({block, style})=>{
@@ -15,7 +16,7 @@ export default ({block, style})=>{
 
     return (
         <>
-            <Button block={block} type="primary" onClick={showDrawer} style={style}>{t('panel.mapReviewer')}</Button>
+            <Button block={block} type="primary" icon={<GlobalOutlined/>} onClick={showDrawer} style={style}>{t('panel.mapReviewer')}</Button>
             <Drawer
                 closable={{ placement: 'end' }}
                 title={t('panel.mapData')} onClose={onClose} open={open} width={1200}>

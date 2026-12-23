@@ -1,6 +1,6 @@
 import {Button, Card, Divider, Drawer, Image, message, Modal, Select, Space} from "antd";
 import React, {useState} from "react";
-import {sendCommandApi} from "../../../api/level.jsx";
+import {sendCommandApi} from "../../../api/levelApi";
 import {useParams} from "react-router-dom";
 import {dstRoles, dstRolesMap} from "../../../utils/dst.js";
 import style from "../../DstServerList/index.module.css";

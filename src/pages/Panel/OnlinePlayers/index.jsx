@@ -85,10 +85,10 @@ const Online = () => {
                         label: level.levelName,
                     }))}
                 />
-                <Button type={'primary'} size={'small'} onClick={() => {
+                <Button type={'primary'} onClick={() => {
                     queryPlayers()
                 }}>{t('panel.query')}</Button>
-                <Button type={'primary'} size={'small'} onClick={() => {
+                <Button type={'primary'} onClick={() => {
                     queryAllPlayers()
                 }}>{t('panel.query_all')}</Button>
                 <Tag color={'green'}>{playerList.length}</Tag>

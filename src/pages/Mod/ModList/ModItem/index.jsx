@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import {useEffect, useState} from 'react';
-import {Card, Switch, Popconfirm, Row, Col, Button, message, Spin, Badge} from 'antd';
+import {Card, Checkbox, Popconfirm, Row, Col, Button, message, Spin, Badge} from 'antd';
 
 import './mod.css';
 import {useParams} from "react-router-dom";
@@ -69,21 +69,14 @@ const ModItem = (props) => {
                             </div>
                             <div>
                                 {mod?.update && <Badge count={1}>
-                                    <Switch checkedChildren={t('switch.open')} unCheckedChildren={t('switch.close')}
-                                            checked={mod.enable ?? false}
-                                            onClick={(checked, event) => event.stopPropagation()}
-                                            onChange={() => {
-                                                props.changeEnable(mod?.modid)
-                                            }}
-                                    />
+                                    <Checkbox checked={mod.enable ?? false}
+                                              onClick={event => event.stopPropagation()}
+                                              onChange={() => props.changeEnable(mod?.modid)}/>
                                 </Badge>}
                                 {!mod?.update &&
-                                    <Switch checkedChildren={t('switch.open')} unCheckedChildren={t('switch.close')}
-                                            checked={mod.enable ?? false}
-                                            onChange={() => {
-                                                props.changeEnable(mod?.modid)
-                                            }}
-                                    />}
+                                    <Checkbox checked={mod.enable ?? false}
+                                              onClick={event => event.stopPropagation()}
+                                              onChange={() => props.changeEnable(mod?.modid)}/>}
                                 {mod?.modid !== "client_mods_disabled" && <>
                                     <Popconfirm
                                         title={t('mod.delete.title')}

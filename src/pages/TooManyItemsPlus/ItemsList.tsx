@@ -1,7 +1,7 @@
 import {Button, message, Space} from "antd";
-import {sendCommandApi} from "../../api/commdApi.ts";
+import {followCommandOutput, sendCommandApi} from "../../api/commdApi.ts";
 import {useParams} from "react-router-dom";
-import {useState} from "react";
+import {useRef, useState} from "react";
 import {useTranslation} from "react-i18next";
 
 interface ItemListProps {
@@ -9,12 +9,22 @@ interface ItemListProps {
     items: Record<string, string>
     kuId?: string,
     amount?: number
+    onCommandOutput?: (output: string) => void
+}
+
+function extractCommandOutput(raw: any): string {
+    if (typeof raw !== 'string') return ''
+    return raw.split(/\r?\n/)
+        .filter(line => !line.includes('RemoteCommandInput:'))
+        .join('\n')
+        .trim()
 }
 
 export default function ItemList(itemListProps: ItemListProps) {
     const {t} = useTranslation();
     const {cluster} = useParams();
     const [loadingItems, setLoadingItems] = useState<Set<string>>(new Set());
+    const followSessionRef = useRef(0);
 
     function give(levelName: string, prefab: string, amount: number, kuId: string) {
         setLoadingItems(prev => new Set(prev).add(prefab));
@@ -24,6 +34,17 @@ export default function ItemList(itemListProps: ItemListProps) {
             .then(resp => {
                 if (resp.code === 200) {
                     message.success(t('tooManyItems.sendItemSuccess', {item: itemListProps.items[prefab], amount}));
+                    const session = ++followSessionRef.current;
+                    let rawOutput = String(resp.data?.output || '');
+                    itemListProps.onCommandOutput?.(extractCommandOutput(rawOutput));
+                    const offset = Number(resp.data?.offset ?? 0);
+                    if (offset > 0) {
+                        followCommandOutput(cluster || "", levelName, offset, (text) => {
+                            if (followSessionRef.current !== session) return;
+                            rawOutput += text;
+                            itemListProps.onCommandOutput?.(extractCommandOutput(rawOutput));
+                        }, () => followSessionRef.current !== session);
+                    }
                 } else {
                     message.error(t('tooManyItems.sendFailed'));
                 }

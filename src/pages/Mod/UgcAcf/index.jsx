@@ -5,13 +5,14 @@ import {useTranslation} from "react-i18next";
 import {Alert, Button, Image, message, Popconfirm, Select, Skeleton, Space, Spin, Table, Tag} from "antd";
 
 import {deleteUgcModAcfFileApi, getUgcModAcfApi} from "../../../api/modApi.jsx";
-import {getLevelStatusApi} from "../../../api/level.jsx";
-import {formatTimestamp} from "../../../utils/dateUitls";
+import {getLevelStatusApi} from "../../../api/levelApi";
+import {formatTimestamp} from "../../../utils/dateUtils";
 
 
 
-export default () => {
-    const {cluster} = useParams()
+export default ({fixedLevelUuid, fixedLevelName, embedded = false}) => {
+    const params = useParams()
+    const cluster = params.cluster || decodeURIComponent(document.cookie.match(/(?:^|;\s*)dst_selected_cluster=([^;]*)/)?.[1] || '')
     const { t } = useTranslation()
 
 
@@ -42,6 +43,13 @@ export default () => {
         let active = true
         async function init() {
             try {
+                if (fixedLevelUuid) {
+                    const world = {uuid: fixedLevelUuid, levelName: fixedLevelName || fixedLevelUuid, isMaster: true}
+                    setLevels([world])
+                    setLevelName(fixedLevelUuid)
+                    if (active) await queryAcf(fixedLevelUuid)
+                    return
+                }
                 const resp = await getLevelStatusApi(cluster)
                 if (!active) return
                 if (resp.code !== 200) {
@@ -63,7 +71,7 @@ export default () => {
         }
         init()
         return () => { active = false }
-    }, [cluster])
+    }, [cluster, fixedLevelUuid, fixedLevelName])
 
     function handleChange(uuid) {
         setLevelName(uuid)
@@ -183,19 +191,22 @@ export default () => {
                             }} message={t('mod.ugc.restart.tips')} type="info" showIcon closable />
                             <br/>
                             <Space size={8}>
-                                <span>{t('mod.ugc.level')}</span>
-                                <Select
-                                    style={{
-                                        width: 120,
-                                    }}
-                                    onChange={handleChange}
-                                    value={levelName}
-                                    disabled={spin}
-                                    options={levels.map(level=>({
-                                            value: level.uuid,
-                                            label: level.levelName || level.uuid,
-                                        }))}
-                                />
+                                {!embedded && <>
+                                    <span>{t('mod.ugc.level')}</span>
+                                    <Select
+                                        style={{
+                                            width: 120,
+                                        }}
+                                        onChange={handleChange}
+                                        value={levelName}
+                                        disabled={spin}
+                                        options={levels.map(level=>({
+                                                value: level.uuid,
+                                                label: level.levelName || level.uuid,
+                                            }))}
+                                    />
+                                </>}
+                                {embedded && <span>{t('mod.ugc.level')}：{fixedLevelName || levelName}</span>}
                                 <Button type={'primary'} disabled={spin} onClick={() => queryAcf(levelName)}>{t('panel.query')}</Button>
                             </Space>
                             <br/><br/>

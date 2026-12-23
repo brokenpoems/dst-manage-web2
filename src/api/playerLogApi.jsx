@@ -24,6 +24,7 @@ async function getPlayerLog(cluster,paramsData) {
         steamId: paramsData.steamId,
         action: paramsData.action,
         ip: paramsData.ip,
+        levelName: paramsData.levelName,
     };
 
     const filteredParams = Object.fromEntries(

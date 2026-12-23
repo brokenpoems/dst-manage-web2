@@ -3,7 +3,6 @@ import { http } from "../utils/http";
 async function countActivePlayers(cluster,unit, startDate, endDate) {
     // console.log(unit, startDate, endDate, new Date(startDate).setHours(8), new Date(endDate).setHours(8));
 
-    console.log("统计活跃用户： cluster", cluster)
     const url = `/api/statistics/active/user/?unit=${unit}&startDate=${new Date(new Date(startDate).setHours(8)).toISOString()}&endDate=${new Date(new Date(endDate).setHours(7+24)).toISOString()}`
     const response = await http.get(url,{
         headers: {

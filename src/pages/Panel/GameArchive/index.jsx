@@ -69,7 +69,6 @@ export default () => {
                 title={t('panel.serverInfo')}
             >
                 <OpBtnGroup/>
-                <br/>
                 {dstConfig.beta !== 1 && archive?.version !== archive?.lastVersion && archive?.version !== 0 &&
                     <Alert
                         action={[
@@ -128,13 +127,6 @@ export default () => {
                         label={t('panel.playerCount')}
                     >
                         <span>{`${playerList?.length}/${archive.maxPlayers}`}</span>
-                    </ProFormText>
-                    <ProFormText
-                        colProps={{xs: 12, xl: 12, md: 12}}
-                        name="gameVersion"
-                        label={t('panel.version')}
-                    >
-                        {archive.version || "--"} / {archive.lastVersion || "--"}
                     </ProFormText>
                     <ProFormText.Password
                         colProps={{xs: 12, xl: 12, md: 12}}

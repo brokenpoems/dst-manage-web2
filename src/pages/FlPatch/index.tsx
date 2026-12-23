@@ -61,7 +61,7 @@ function errorText(error: unknown): string {
     return error instanceof Error ? error.message : '操作失败';
 }
 
-export default function FlPatch() {
+export default function FlPatch({globalInstall = false}: {globalInstall?: boolean}) {
     const [status, setStatus] = useState<PatchStatus>();
     const [config, setConfig] = useState('');
     const [cpu, setCPU] = useState('');
@@ -188,16 +188,21 @@ export default function FlPatch() {
     if (loading && !status) return <Spin tip="读取补丁状态"><div style={{minHeight: 240}}/></Spin>;
     if (!status) return <Alert type="error" showIcon message="无法读取补丁状态" description={failure} action={<Button onClick={() => void load()}>重试</Button>}/>;
 
+    const title = globalInstall ? 'FL 性能补丁（全局安装）' : 'FL 性能补丁';
+    const installAction = globalInstall
+        ? <Upload accept=".zip,application/zip" maxCount={1} showUploadList={false} beforeUpload={upload} disabled={disabled}>
+            <Button type="primary" icon={<UploadOutlined/>} disabled={disabled} loading={busy}>{status.installed ? '上传 ZIP 更新' : '上传 ZIP 安装'}</Button>
+        </Upload>
+        : <Typography.Text type="secondary">补丁库安装与更新请前往「系统设置 → FL 性能补丁（全局安装）」，所有存档共用同一份补丁库。</Typography.Text>;
+
     if (status.metadata_source !== 'patch') return <>
         {modalContext}{messageContext}
-        <Card title="FL 性能补丁" extra={formatDownload}>
+        <Card title={title} extra={formatDownload}>
             <Space direction="vertical" size="middle" style={{width: '100%'}}>
                 {failure && <Alert type="error" showIcon message={failure}/>}
                 {status.config_error && <Alert type="warning" showIcon message={status.config_error}/>}
                 {!status.supported && <Alert type="warning" showIcon message={status.reason}/>}
-                <Upload accept=".zip,application/zip" maxCount={1} showUploadList={false} beforeUpload={upload} disabled={disabled}>
-                    <Button type="primary" icon={<UploadOutlined/>} disabled={disabled} loading={busy}>安装 / 更新补丁</Button>
-                </Upload>
+                {installAction}
             </Space>
         </Card>
     </>;
@@ -205,8 +210,8 @@ export default function FlPatch() {
     return <Space direction="vertical" size="large" style={{width: '100%'}}>
         {modalContext}{messageContext}
         <div style={{display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap'}}>
-            <div><Typography.Title level={3} style={{margin: 0}}>FL 性能补丁</Typography.Title>
-                <Typography.Text type="secondary">独立管理 FL 补丁；LuaJIT 继续使用系统设置中的原有启动选项</Typography.Text></div>
+            <div><Typography.Title level={3} style={{margin: 0}}>{title}</Typography.Title>
+                <Typography.Text type="secondary">{globalInstall ? '全局安装或更新 FL 补丁库并管理补丁配置，所有存档共用同一份补丁库；启用或关闭请前往对应存档设置。' : '管理当前存档的 FL 补丁加载与配置；补丁库安装与更新请前往「系统设置 → FL 性能补丁（全局安装）」。'}</Typography.Text></div>
             <Space wrap>
                 {formatDownload}
                 <Button icon={<ReloadOutlined/>} disabled={busy || loading} onClick={async () => { if (await confirmDiscard()) void load(); }}>刷新状态</Button>
@@ -214,25 +219,28 @@ export default function FlPatch() {
         </div>
         {failure && <Alert type="error" showIcon message={failure}/>}
         {!status.supported && <Alert type="warning" showIcon message={status.reason}/>}
-        {status.supported && <Alert type="info" showIcon message="修改加载设置、配置或更新库后，需重启对应世界。保存操作不会重启游戏。" description="仅支持 Linux x86-64 官方专服；每台机器一个集群，可包含多个分片。"/>}
-        {status.supported && <Alert type="info" showIcon message="加载设置与系统设置中的启动模式同步" description="64位+性能补丁、LuaJIT+性能补丁会启用 FL。LuaJIT 的安装、配置和启动仍沿用原有方式；组合加载时，LuaJIT 启动脚本需保留传入的 LD_PRELOAD。"/>}
+        {status.supported && <Alert type="info" showIcon message={globalInstall ? '全局安装后，在对应存档设置中启用 FL 性能补丁即可生效。' : '修改加载设置、配置或更新库后，需重启对应世界。保存操作不会重启游戏。'} description="仅支持 Linux x86-64 官方专服；每台机器一个集群，可包含多个分片。"/>}
+        {status.supported && !globalInstall && <Alert type="info" showIcon message="启用后会为当前存档切换启动模式" description="启用 FL 性能补丁时，当前存档会切换为 64位+性能补丁 或 LuaJIT+性能补丁 启动模式；关闭后恢复原启动模式。保存配置不会重启游戏。"/>}
         {status.supported && status.reason && <Alert type="warning" showIcon message={status.reason}/>}
         {status.config_error && <Alert type="warning" showIcon message="当前配置需要修正" description={status.config_error}/>}
-        <Card title="安装与加载" extra={<Tag color={status.installed ? 'green' : 'default'}>{status.installed ? '已安装' : '未安装'}</Tag>}>
+        <Card title={globalInstall ? '全局安装' : '安装与加载'} extra={<Tag color={status.installed ? 'green' : 'default'}>{status.installed ? '已安装' : '未安装'}</Tag>}>
             <Space direction="vertical" size="middle" style={{width: '100%'}}>
-                <Descriptions size="small" column={{xs: 1, md: 2}} items={[
+                <Descriptions size="small" column={{xs: 1, md: 2}} items={globalInstall ? [
+                    {key: 'version', label: '磁盘补丁版本', children: status.version || '—'},
+                    {key: 'directory', label: '安装目录', span: 2, children: <Typography.Text code copyable={!!status.directory}>{status.directory || '—'}</Typography.Text>},
+                ] : [
                     {key: 'version', label: '磁盘补丁版本', children: status.version || '—'},
                     {key: 'mode', label: '当前启动模式', children: ({64: '64位', 100: 'LuaJIT', 164: '64位+性能补丁', 200: 'LuaJIT+性能补丁'} as Record<number, string>)[status.bin] || String(status.bin)},
                     {key: 'directory', label: '安装目录', span: 2, children: <Typography.Text code copyable={!!status.directory}>{status.directory || '—'}</Typography.Text>},
                 ]}/>
-                <Space wrap size="middle">
+                {globalInstall ? <Space wrap size="middle">
+                    {installAction}
+                </Space> : <Space wrap size="middle">
                     <Switch checked={status.enabled} loading={busy} disabled={disabled || dirty || (!status.installed && !status.enabled)} onChange={checked => void toggle(checked)} checkedChildren="加载" unCheckedChildren="关闭"/>
                     <Typography.Text>下次启动加载补丁</Typography.Text>
-                    <Upload accept=".zip,application/zip" maxCount={1} showUploadList={false} beforeUpload={upload} disabled={disabled}>
-                        <Button icon={<UploadOutlined/>} disabled={disabled} loading={busy}>{status.installed ? '上传 ZIP 更新' : '上传 ZIP 安装'}</Button>
-                    </Upload>
-                </Space>
-                {![64, 100, 164, 200].includes(status.bin) && status.supported && <Alert type="warning" showIcon message="启用前，请在系统设置中选择 Linux 64 位或原有 LuaJIT 启动方式。"/>}
+                    {installAction}
+                </Space>}
+                {!globalInstall && ![64, 100, 164, 200].includes(status.bin) && status.supported && <Alert type="warning" showIcon message="启用前，请在系统设置中选择 Linux 64 位或原有 LuaJIT 启动方式。"/>}
                 <Typography.Paragraph type="secondary" style={{margin: 0}}>ZIP 根目录或 fl_server_patch/ 内必须有 fl_server_patch.so，可附带 fl_server_patch.conf 和 fl_server_patch_cpu.conf。最大 64 MiB。配置元数据随补丁库更新，现有配置保留。</Typography.Paragraph>
             </Space>
         </Card>
@@ -270,13 +278,13 @@ export default function FlPatch() {
                 </Space>},
             ]}/>
         </Card>
-        <Card title="当前世界的库加载状态">
+        {!globalInstall && <Card title="当前世界的库加载状态">
             {status.process_error && <Alert type="warning" showIcon message={status.process_error} style={{marginBottom: 16}}/>}
             <Typography.Paragraph type="secondary">来自当前集群进程的内存映射。已加载库不代表每项功能已安装成功，也不能证明运行中的库已更新到磁盘版本；具体功能请查看世界启动日志。</Typography.Paragraph>
             <Table rowKey="pid" size="small" pagination={false} dataSource={status.processes} locale={{emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未发现当前集群的运行进程"/>}} columns={[
                 {title: '世界目录', dataIndex: 'shard'}, {title: 'PID', dataIndex: 'pid'},
                 {title: '补丁库', dataIndex: 'loaded', render: (loaded: boolean) => <Tag color={loaded ? 'green' : 'default'}>{loaded ? '已映射' : '未映射'}</Tag>},
             ]}/>
-        </Card>
+        </Card>}
     </Space>;
 }

@@ -31,9 +31,7 @@ const Players = ({ players }) =>  {
                                 [<a
                                     target={'_blank'}
                                     href={`https://steamcommunity.com/profiles/${item.netid}`} key="list-loadmore-edit"
-                                    style={{
-                                        background: 'url(./assets/dst_button_normal.png)'
-                                    }} rel="noreferrer">
+                                    rel="noreferrer">
                                     <Image preview={false} width={22} src={'./assets/dst/steam_btn.png'} />
                                 </a>]}>
 

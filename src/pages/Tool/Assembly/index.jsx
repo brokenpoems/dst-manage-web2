@@ -19,6 +19,21 @@ import {MinusCircleOutlined, PlusOutlined} from "@ant-design/icons";
 import {getLevelListApi, updateLevelsApi} from "../../../api/clusterLevelApi.jsx";
 
 
+function isModEnabled(modoverrides, workshopId) {
+    try {
+        const object = parse(modoverrides)
+        if (!object) {
+            return false
+        }
+        const mod = object[workshopId]
+        return !!(mod && mod.enabled === true)
+    } catch (error) {
+        console.log(error)
+        return false
+    }
+}
+
+
 function parseWorldConfig(modoverrides, workshopId) {
     try {
         const object = parse(modoverrides)
@@ -56,7 +71,8 @@ function parseWorldConfig(modoverrides, workshopId) {
 }
 
 
-export default ({reload}) => {
+export default ({reload, cluster}) => {
+    const storageKey = cluster ? `workshop:${cluster}` : 'workshop'
     const {t} = useTranslation()
 
     const [levels, setLevels] = useState([])
@@ -74,6 +90,11 @@ export default ({reload}) => {
     }
 
     const saveWorkshop = ()=>{
+
+        if (levels.length > 0 && !levels.every(level => isModEnabled(level.modoverrides, workshopId))) {
+            message.warning(t('tool.assembly.modNotEnabled'))
+            return
+        }
 
         const world_config =  form.getFieldValue().world_config
         if (world_config === null || world_config === undefined) {
@@ -156,7 +177,7 @@ export default ({reload}) => {
                 if (resp.code === 200) {
                     const levels = resp.data
                     setLevels(levels)
-                    let workshop1 = localStorage.getItem('workshop')
+                    let workshop1 = localStorage.getItem(storageKey)
                     if (workshop1 === null || workshop1 === undefined || workshop1 === "") {
                         workshop1 = "workshop-1754389029"
                     }
@@ -167,13 +188,15 @@ export default ({reload}) => {
                 }
                 setLoading(false)
             })
-    }, [])
+    }, [cluster])
+
+    const modEnabled = levels.length > 0 && levels.every(level => isModEnabled(level.modoverrides, workshopId))
 
     const items = [
         {
             label: t('tool.tab.assembly'),
             children: <div>
-                <SelectorMod form={form} updateWorkshopId={updateWorkshopId} workshopId={workshopId} saveWorkshop={saveWorkshop} />
+                <SelectorMod form={form} updateWorkshopId={updateWorkshopId} workshopId={workshopId} saveWorkshop={saveWorkshop} storageKey={storageKey} modEnabled={modEnabled} />
             </div>,
             key: '1',
         },
@@ -198,16 +221,18 @@ export default ({reload}) => {
     )
 }
 
-const SelectorMod = ({form, formValueChange, updateWorkshopId, workshopId, saveWorkshop}) => {
+const SelectorMod = ({form, formValueChange, updateWorkshopId, workshopId, saveWorkshop, storageKey, modEnabled}) => {
     const {t} = useTranslation()
 
     const inputRef = useRef(null);
+    const disabled = modEnabled === false;
 
     const Connect = () => {
         return (
             <Form
                 form={form}
                 onValuesChange={formValueChange}
+                disabled={disabled}
             >
                 <Form.List name="world_config">
                     {(fields, {add, remove}) => (
@@ -302,13 +327,22 @@ const SelectorMod = ({form, formValueChange, updateWorkshopId, workshopId, saveW
                                         >
                                             <Switch checkedChildren={t('panel.y')} unCheckedChildren={t('panel.n')}/>
                                         </Form.Item>
-                                        <MinusCircleOutlined onClick={() => remove(name)}/>
+                                        <MinusCircleOutlined
+                                            style={{
+                                                opacity: disabled ? 0.4 : 1,
+                                                cursor: disabled ? 'not-allowed' : 'pointer',
+                                            }}
+                                            onClick={() => {
+                                                if (disabled) return;
+                                                remove(name);
+                                            }}
+                                        />
                                     </Space>
                                     <Divider/>
                                 </div>
                             ))}
                             <Form.Item>
-                                <Button type="dashed" onClick={() => add()} block icon={<PlusOutlined/>}>
+                                <Button type="dashed" disabled={disabled} onClick={() => add()} block icon={<PlusOutlined/>}>
                                     {t('tool.assembly.addField')}
                                 </Button>
                             </Form.Item>
@@ -329,6 +363,12 @@ const SelectorMod = ({form, formValueChange, updateWorkshopId, workshopId, saveW
                           href="https://steamcommunity.com/sharedfiles/filedetails/?id=1754389029">{t('tool.assembly.details')}</a>
                    }
             />
+            {disabled && (
+                <>
+                    <br/>
+                    <Alert message={t('tool.assembly.modNotEnabled')} type="warning" showIcon/>
+                </>
+            )}
             <br/>
             <Space size={16} wrap>
                 <Space.Compact
@@ -336,19 +376,21 @@ const SelectorMod = ({form, formValueChange, updateWorkshopId, workshopId, saveW
                         width: '100%',
                     }}
                 >
-                    <Input defaultValue={workshopId} ref={inputRef} placeholder={t('tool.assembly.modIdPlaceholder')}/>
-                    <Button type="primary" onClick={() => {
+                    <Input defaultValue={workshopId} ref={inputRef} disabled={disabled} placeholder={t('tool.assembly.modIdPlaceholder')}/>
+                    <Button type="primary" disabled={disabled} onClick={() => {
                         updateWorkshopId(inputRef.current.input.value)
                     }}>{t('backup.refresh')}</Button>
                 </Space.Compact>
                 <Button size={"middle"} type="primary"
-                        onClick={() => localStorage.setItem("workshop", inputRef.current.input.value)}
+                        disabled={disabled}
+                        onClick={() => localStorage.setItem(storageKey, inputRef.current.input.value)}
                 >{t('tool.assembly.setDefault')}</Button>
             </Space>
             <br/><br/>
             <Connect/>
             <br/><br/>
             <Button type={'primary'}
+                    disabled={disabled}
                     onClick={()=>saveWorkshop()}
             >{t('tool.assembly.saveConfig')}</Button>
         </>

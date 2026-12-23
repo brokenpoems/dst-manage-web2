@@ -3,7 +3,7 @@ import UserStatistic from "./UserStatistic.jsx";
 import RoleVisits from "./RoleVisits.jsx";
 import {useEffect, useState} from "react";
 import {countActivePlayers, countRoleRate, countTopNActive, lastThNRegenerateApi} from "../../api/statisticsApi.jsx";
-import {getBeginWeek, getEndWeek, translateFormat} from "../../utils/dateUitls.js";
+import {getBeginWeek, getEndWeek, translateFormat} from "../../utils/dateUtils.js";
 import {useTranslation} from "react-i18next";
 import i18n from "i18next";
 import {useParams} from "react-router-dom";

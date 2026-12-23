@@ -5,7 +5,7 @@ import style from '../../DstServerList/index.module.css';
 import {useEffect, useState} from "react";
 import {sendCommandApi} from "../../../api/commdApi.ts";
 import {useParams} from "react-router-dom";
-import {generateUUID} from "../../../utils/dateUitls.js";
+import {generateUUID} from "../../../utils/dateUtils.js";
 import {readLevelServerLogApi} from "../../../api/levelApi.ts";
 
 // Mock data - using the structure provided by user

@@ -14,7 +14,7 @@ import i18n from "i18next";
 import {useUserPreferences} from "../../../hooks/useUserPreferences.ts";
 
 // eslint-disable-next-line react/prop-types
-export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRef, changeLevel, selectedLevelUuid}) => {
+export default ({modList, setModList, defaultConfigOptionsRef, modConfigOptionsRef, changeLevel, selectedLevelUuid, embedded = false, embeddedLevelName = '', onApplyModoverrides}) => {
 
     const levels = useLevelsStore((state) => state.levels)
     const reFlushLevels = useLevelsStore((state) => state.reFlushLevels)
@@ -111,6 +111,11 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
         }
         const modoverrides = formatModOverride()
         if (modoverrides === null) return
+        if (embedded) {
+            onApplyModoverrides?.(modoverrides)
+            message.success('已应用到当前世界，请点击页面下方保存')
+            return
+        }
         const newLevels = levels.map(item=>{
             if (item.uuid === selectedLevelUuid) {
                 return {...item, modoverrides}
@@ -154,6 +159,20 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
         const newModList = modList.filter(mod => mod.modid !== modId)
         const modoverrides = formatModOverride(newModList)
         if (modoverrides === null) return Promise.resolve(false)
+        const finishRemove = () => {
+            removedMods.current.add(modId)
+            defaultConfigOptionsRef.current.delete(modId)
+            delete modConfigOptionsRef.current[modId]
+            modListRef.current = newModList
+            setModList([...newModList])
+            setMod(current => current?.modid === modId ? (newModList[0] || {}) : current)
+            message.success(t('mod.delete.ok'))
+        }
+        if (embedded) {
+            onApplyModoverrides?.(modoverrides)
+            finishRemove()
+            return Promise.resolve(true)
+        }
         const newLevels = levelsRef.current.map(item => {
             if (item.uuid === selectedLevelUuid) {
                 return {...item, modoverrides}
@@ -163,13 +182,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
         return updateLevelsApi({levels: newLevels})
             .then(resp => {
                 if (resp.code === 200) {
-                    removedMods.current.add(modId)
-                    defaultConfigOptionsRef.current.delete(modId)
-                    delete modConfigOptionsRef.current[modId]
-                    modListRef.current = newModList
-                    setModList([...newModList])
-                    setMod(current => current?.modid === modId ? (newModList[0] || {}) : current)
-                    message.success(t('mod.delete.ok'))
+                    finishRemove()
                     reFlushLevels(cluster)
                     return true
                 } else {
@@ -226,7 +239,9 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
     }
 
     const updateModSize = modList.filter(mod=>mod.update)
-    const selectedLevel = levels.find(item => item.uuid === selectedLevelUuid) || levels[0] || {}
+    const selectedLevel = embedded
+        ? {uuid: selectedLevelUuid, levelName: embeddedLevelName || selectedLevelUuid}
+        : (levels.find(item => item.uuid === selectedLevelUuid) || levels[0] || {})
 
     const handleChange = (value) => {
         changeLevel(value)
@@ -262,7 +277,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                         </div>
                     </>}
                     <Space size={16} wrap>
-                        <Button type="primary" onClick={() => saveModConfig()}>{t('mod.save')}</Button>
+                        {!embedded && <Button type="primary" onClick={() => saveModConfig()}>{t('mod.save')}</Button>}
                         <Popconfirm
                             title={t('mod.tips2')}
                             okText={t('panel.y')}
@@ -276,7 +291,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                             <Button type="primary"
                                     onClick={() => navigate(`/mod/add/:modId`)}>{t('mod.upload.modinfo')}</Button>
                         </Tooltip>
-                        <Select
+                        {!embedded && <Select
                             style={{
                                 width: 120,
                             }}
@@ -288,7 +303,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                                     label: level.levelName || level.uuid,
                                 }
                             })}
-                        />
+                        />}
                         <Button
                             type="primary"
                             style={{
@@ -301,8 +316,8 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                     <Row gutter={24}>
                         <Col span={10} xs={24} md={10} lg={10}>
                             <div className={'scrollbar'} style={{
-                                height: 'calc(100vh - 320px)',
-                                minHeight: '400px',
+                                height: embedded ? 'calc(100vh - 470px)' : 'calc(100vh - 320px)',
+                                minHeight: embedded ? '300px' : '400px',
                                 overflowY: 'auto',
                                 overflowX: 'auto'
                             }}>

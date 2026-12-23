@@ -7,19 +7,22 @@ import {
     Flex,
     List,
     message,
+    Modal,
     Popconfirm,
     Progress,
     Space,
     Spin,
     Switch,
+    Table,
     Tag,
-    Tooltip
+    Tooltip,
+    Typography
 } from 'antd';
-import {ClearOutlined, PlayCircleOutlined, PoweroffOutlined} from '@ant-design/icons';
+import {CodeOutlined, ReloadOutlined} from '@ant-design/icons';
 
 import {parse} from "lua-json";
 
-import {cleanLevelApi, getLevelStatusApi, startAllLevelApi, startLevelApi} from "../../../api/level.jsx";
+import {getLevelStatusApi, getStartCommandApi, restartLevelApi, startLevelApi} from "../../../api/levelApi";
 import {useLevelsStore} from "../../../store/useLevelsStore.tsx";
 import {ProCard} from "@ant-design/pro-components";
 import {useThemeConfigStore} from "../../../store/useThemeConfigStore.tsx";
@@ -95,7 +98,31 @@ export default () => {
     const {cluster} = useParams()
     const [spin, setSpin] = useState(false)
     const [pendingActions, setPendingActions] = useState({})
+    const [commandModalOpen, setCommandModalOpen] = useState(false)
+    const [commandLoading, setCommandLoading] = useState(false)
+    const [startCommands, setStartCommands] = useState([])
+    const [commandTitle, setCommandTitle] = useState('启动命令')
     const {t} = useTranslation()
+
+    const showStartCommands = (levelName) => {
+        setCommandModalOpen(true)
+        setCommandLoading(true)
+        setStartCommands([])
+        setCommandTitle(levelName ? `启动命令：${levelName}` : '全部世界启动命令')
+        getStartCommandApi(cluster || "", levelName)
+            .then(resp => {
+                if (resp.code === 200) {
+                    setStartCommands(resp.data || [])
+                } else {
+                    message.error(resp.msg || '获取启动命令失败')
+                }
+            })
+            .catch(error => {
+                console.log(error)
+                message.error('获取启动命令失败')
+            })
+            .finally(() => setCommandLoading(false))
+    }
 
     const setLevelPending = (uuid, action) => {
         setPendingActions(prev => {
@@ -147,6 +174,31 @@ export default () => {
         }
     }
 
+    const restartOnClick = async (levelName, uuid) => {
+        setLevelPending(uuid, 'restarting')
+        try {
+            const resp = await restartLevelApi(cluster || "", uuid)
+            if (resp.code !== 200) {
+                message.error(`${t('panel.restart.error', {name: levelName})} ${resp.msg || ''}`)
+                await refreshLevelStatus()
+                return
+            }
+
+            const ok = await waitForLevelStatus(uuid, true)
+            if (ok) {
+                message.success(t('panel.restart.success', {name: levelName}))
+            } else {
+                message.error(`${t('panel.restart.error', {name: levelName})}：${t('panel.processStatusUnconfirmed')}`)
+            }
+        } catch (error) {
+            console.log(error)
+            message.error(t('panel.restart.error', {name: levelName}))
+            await refreshLevelStatus()
+        } finally {
+            setLevelPending(uuid, null)
+        }
+    }
+
     const columns = [
         {
             title: t('panel.levelName'),
@@ -191,31 +243,16 @@ export default () => {
             render: (_, record) => (
                 <Space size="middle" wrap>
                     <Popconfirm
-                        title={t('panel.clearLevel.confirm.title', {levelName: record.levelName})}
-                        description={t('panel.clearLevel.confirm.desc')}
-                        onConfirm={() => {
-                            const levels = []
-                            levels.push(record.uuid)
-                            cleanLevelApi(cluster, levels)
-                                .then(resp => {
-                                    if (resp.code === 200) {
-                                        message.success(t('panel.clear.success'))
-                                    } else {
-                                        message.error(t('panel.clear.error'))
-                                    }
-                                })
-                                .catch(error => {
-                                    console.log(error)
-                                    message.error(t('panel.clear.error'))
-                                })
-                        }}
-                        onCancel={() => {
-
-                        }}
+                        title={t('panel.restart.confirm.title', {levelName: record.levelName})}
+                        description={t('panel.restart.confirm.desc')}
+                        onConfirm={() => restartOnClick(record.levelName, record.uuid)}
                         okText={t('panel.y')}
                         cancelText={t('panel.n')}
+                        disabled={!record.status || Boolean(pendingActions[record.uuid])}
                     >
-                        <Button icon={<ClearOutlined/>} danger size={'small'}>{t('panel.clear')}</Button>
+                        <Button icon={<ReloadOutlined/>} size={'small'} loading={pendingActions[record.uuid] === 'restarting'} disabled={!record.status || Boolean(pendingActions[record.uuid])}>
+                            {t('panel.restart')}
+                        </Button>
                     </Popconfirm>
 
                     <Switch checked={pendingActions[record.uuid] === 'starting' ? true : pendingActions[record.uuid] === 'stopping' ? false : record.status}
@@ -286,78 +323,7 @@ export default () => {
     }
 
     return (
-        <ProCard title={t('panel.levelList')}
-                 extra={<Space wrap>
-                     <Popconfirm
-                         title={t('panel.start.all')}
-                         onConfirm={() => {
-                             setSpin(true)
-                             startAllLevelApi("", true)
-                                 .then(resp => {
-                                     if (resp.code === 200) {
-                                         message.success(t('panel.startAll.success'))
-                                     } else {
-                                         message.error(t('panel.startAll.error'))
-                                     }
-                                     setSpin(false)
-                                     setTimeout(refreshLevelStatus, 800)
-                                 })
-                                 .catch(error => {
-                                     console.log(error)
-                                     message.error(t('panel.startAll.error'))
-                                     setSpin(false)
-                                     setTimeout(refreshLevelStatus, 800)
-                                 })
-                         }}
-                         onCancel={() => {
-                         }}
-                         okText={t('panel.y')}
-                         cancelText={t('panel.n')}
-                     >
-                         <Button
-                             type="primary"
-                             icon={<PlayCircleOutlined/>}
-                         >
-                             {t('panel.start.all')}
-                         </Button>
-                     </Popconfirm>
-
-                     <Popconfirm
-                         title={t('panel.stop.all')}
-                         onConfirm={() => {
-                             setSpin(true)
-                             startAllLevelApi("", false)
-                                 .then(resp => {
-                                     if (resp.code === 200) {
-                                         message.success(t('panel.stopAll.success'))
-                                     } else {
-                                         message.error(t('panel.stopAll.error'))
-                                     }
-                                     setSpin(false)
-                                     setTimeout(refreshLevelStatus, 800)
-                                 })
-                                 .catch(error => {
-                                     console.log(error)
-                                     message.error(t('panel.stopAll.error'))
-                                     setSpin(false)
-                                     setTimeout(refreshLevelStatus, 800)
-                                 })
-                         }}
-                         onCancel={() => {
-                         }}
-                         okText={t('panel.y')}
-                         cancelText={t('panel.n')}
-                     >
-                         <Button
-                             type="primary"
-                             icon={<PoweroffOutlined/>}
-                         >
-                             {t('panel.stop.all')}
-                         </Button>
-                     </Popconfirm>
-                 </Space>}
-        >
-
+        <ProCard title={t('panel.levelList')}>
             <Spin spinning={spin}>
                 <List
                     pagination={{
@@ -407,45 +373,46 @@ export default () => {
                                             </Space>
                                         </div>
                                         <div>
-                                            <Space size="middle" wrap>
-                                                <Popconfirm
-                                                    title={t('panel.clearLevel.confirm.title', {levelName: record.levelName})}
-                                                    description={t('panel.clearLevel.confirm.desc')}
-                                                    onConfirm={() => {
-                                                        const levels = []
-                                                        levels.push(record.uuid)
-                                                        cleanLevelApi(cluster, levels)
-                                                            .then(resp => {
-                                                                if (resp.code === 200) {
-                                                                    message.success(t('panel.clear.success'))
-                                                                } else {
-                                                                    message.error(t('panel.clear.error'))
-                                                                }
-                                                            })
-                                                            .catch(error => {
-                                                                console.log(error)
-                                                                message.error(t('panel.clear.error'))
-                                                            })
-                                                    }}
-                                                    onCancel={() => {
+                                            <Space size={4} wrap align="center">
+                                                <Button
+                                                    icon={<CodeOutlined/>}
+                                                    type={'text'}
+                                                    style={{paddingInline: 6}}
+                                                    onClick={() => showStartCommands(record.levelName)}
+                                                >
+                                                    启动命令
+                                                </Button>
 
-                                                    }}
+                                                <Popconfirm
+                                                    title={t('panel.restart.confirm.title', {levelName: record.levelName})}
+                                                    description={t('panel.restart.confirm.desc')}
+                                                    onConfirm={() => restartOnClick(record.levelName, record.uuid)}
                                                     okText={t('panel.y')}
                                                     cancelText={t('panel.n')}
+                                                    disabled={!record.status || Boolean(pendingActions[record.uuid])}
                                                 >
-                                                    <Button icon={<ClearOutlined/>} danger
-                                                            type={'text'}>{t('panel.clear')}</Button>
+                                                    <Button
+                                                        icon={<ReloadOutlined/>}
+                                                        type={'text'}
+                                                        style={{paddingInline: 6}}
+                                                        disabled={!record.status || Boolean(pendingActions[record.uuid])}
+                                                        loading={pendingActions[record.uuid] === 'restarting'}
+                                                    >
+                                                        {pendingActions[record.uuid] === 'restarting' ? t('panel.restarting') : t('panel.restart')}
+                                                    </Button>
                                                 </Popconfirm>
 
-                                                <Switch checked={pendingActions[record.uuid] === 'starting' ? true : pendingActions[record.uuid] === 'stopping' ? false : record.status}
-                                                        loading={Boolean(pendingActions[record.uuid])}
-                                                        disabled={Boolean(pendingActions[record.uuid])}
-                                                        checkedChildren={pendingActions[record.uuid] === 'starting' ? t('panel.starting') : t('panel.run')}
-                                                        unCheckedChildren={pendingActions[record.uuid] === 'stopping' ? t('panel.stopping') : t('panel.stop')}
-                                                        onClick={(checked, event) => {
-                                                            statusOnClick(checked, event, record.levelName, record.uuid)
-                                                        }}
-                                                />
+                                                <span style={{display: 'inline-flex', alignItems: 'center', height: 32}}>
+                                                    <Switch checked={pendingActions[record.uuid] === 'starting' ? true : pendingActions[record.uuid] === 'stopping' ? false : record.status}
+                                                            loading={Boolean(pendingActions[record.uuid])}
+                                                            disabled={Boolean(pendingActions[record.uuid])}
+                                                            checkedChildren={pendingActions[record.uuid] === 'starting' ? t('panel.starting') : t('panel.run')}
+                                                            unCheckedChildren={pendingActions[record.uuid] === 'stopping' ? t('panel.stopping') : t('panel.stop')}
+                                                            onClick={(checked, event) => {
+                                                                statusOnClick(checked, event, record.levelName, record.uuid)
+                                                            }}
+                                                    />
+                                                </span>
                                             </Space>
                                         </div>
                                     </Flex>
@@ -455,6 +422,46 @@ export default () => {
                     )}
                 />
             </Spin>
+
+            <Modal
+                title={commandTitle}
+                open={commandModalOpen}
+                onCancel={() => setCommandModalOpen(false)}
+                footer={null}
+                width={820}
+                destroyOnClose
+            >
+                <Spin spinning={commandLoading}>
+                    {startCommands.length === 0 && !commandLoading
+                        ? <Typography.Text type="secondary">暂无启动命令</Typography.Text>
+                        : startCommands.map(item => (
+                            <div key={item.levelName} style={{marginBottom: 12}}>
+                                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4}}>
+                                    <span style={{fontWeight: 600}}>{item.levelName}</span>
+                                    <Button
+                                        size="small"
+                                        onClick={() => {
+                                            navigator.clipboard?.writeText(item.command)
+                                                .then(() => message.success('已复制启动命令'))
+                                                .catch(() => message.warning('复制失败，请手动复制'))
+                                        }}
+                                    >
+                                        复制
+                                    </Button>
+                                </div>
+                                <pre style={{
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'break-all',
+                                    padding: 10,
+                                    borderRadius: 6,
+                                    background: 'rgba(128, 128, 128, 0.12)',
+                                    margin: 0,
+                                    fontSize: 12
+                                }}>{item.command}</pre>
+                            </div>
+                        ))}
+                </Spin>
+            </Modal>
         </ProCard>
     )
 }

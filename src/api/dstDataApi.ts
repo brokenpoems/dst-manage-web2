@@ -13,6 +13,20 @@ async function getDstMapImageApi(levelName: string) {
     return response.data
 }
 
+async function mapExistsApi(levelName: string) {
+    const url = `/api/dst/map/exists?levelName=${levelName}`
+    const response = await http.get(url)
+    return response.data
+}
+
+async function deleteDstMapPreviewApi(levelName?: string) {
+    const url = levelName
+        ? `/api/dst/map/preview?levelName=${encodeURIComponent(levelName)}`
+        : '/api/dst/map/preview'
+    const response = await http.delete(url)
+    return response.data
+}
+
 async function hasWalrusHutPlainsApi(levelName: string) {
     const url = `/api/dst/map/has/walrusHut/plains?levelName=${levelName}`
     const response = await http.get(url)
@@ -28,6 +42,8 @@ async function sessionFileApi(clusterName: string, levelName: string): Promise<A
 export {
     genDstMapApi,
     getDstMapImageApi,
+    mapExistsApi,
+    deleteDstMapPreviewApi,
     hasWalrusHutPlainsApi,
     sessionFileApi
 }
