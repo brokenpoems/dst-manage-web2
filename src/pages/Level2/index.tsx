@@ -1,8 +1,9 @@
 import {useTranslation} from "react-i18next";
-import React, {useEffect, useRef, useState} from "react";
+import React, {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {
     Alert,
     Button,
+    Card,
     Divider,
     Dropdown,
     Empty,
@@ -26,10 +27,31 @@ import {useTheme} from "../../hooks/useTheme";
 import {useParams} from "react-router-dom";
 
 import axios from "axios";
+import {parse} from "lua-json";
+import {getWorldCreateMeta} from "../../api/worldTemplateApi.jsx";
 import LevelViewer from "./LevelViewer.tsx";
-import {getLevelListApi, createLevelApi, deleteLevelApi, updateLevelsApi} from "../../api/levelApi";
+import ModoverridesViewer from "./ModoverridesViewer.tsx";
+import UgcAcf from "../Mod/UgcAcf/index.jsx";
+
+import {getLevelListApi, createLevelApi, deleteLevelApi, updateLevelsApi, syncModoverridesFromMasterApi, getConfigApplyStatusApi} from "../../api/levelApi";
+import type {ConfigApplyStatus} from "../../api/levelApi";
 import type {LevelData, LevelServerIni} from "../../type";
 import {cave, forest, porkland} from "../../utils/dst";
+import {
+    findNewlyEnabledSpecialMode,
+    getSpecialModeLabel,
+    getSpecialWorldRuleLua,
+    isSpecialModeApplicable,
+} from "../../utils/specialWorldRules.js";
+
+const Panel = lazy(() => import("../Panel/index.jsx"));
+const Dashboard = lazy(() => import("../Dashboard/index.jsx"));
+const Backup = lazy(() => import("../Backup/index.jsx"));
+const ClusterIni = lazy(() => import("../Home/ClusterIni/index"));
+const Assembly = lazy(() => import("../Tool/Assembly/index.jsx"));
+const AutoGameDown = lazy(() => import("../System/AutoGameDown/index.jsx"));
+const TimedTask = lazy(() => import("../System/TimedTask/index.jsx"));
+const FlPatch = lazy(() => import("../FlPatch"));
 
 // 世界标签组件
 interface LevelTagsProps {
@@ -53,38 +75,29 @@ interface LevelItemProps {
     levelName: string,
     level: LevelData,
     changeLevel: (levelName: string, newValue: Record<string, unknown>) => void,
-    has: (permission: string) => boolean
+    has: (permission: string) => boolean,
+    onSyncFromMaster?: () => void,
+    syncModLoading?: boolean
 }
 
-const LevelItem: React.FC<LevelItemProps> = ({dstWorldSetting, porklandSetting, levelName, level, changeLevel, has}) => {
+const LevelItem: React.FC<LevelItemProps> = ({dstWorldSetting, porklandSetting, levelName, level, changeLevel, has, onSyncFromMaster, syncModLoading}) => {
     const {t} = useTranslation();
     useEffect(() => {
     }, [level]);
     const items: any = [
         {
             label: t('level.leveldataoverride'),
-            children: <div className={'scrollbar'} style={{
-                height: 'calc(100vh - 280px)',
-                minHeight: '400px',
-                maxHeight: '800px',
-                overflowY: 'auto',
-            }}>
-                <Leveldataoverride dstWorldSetting={dstWorldSetting} porklandSetting={porklandSetting}
-                                   levelName={levelName}
-                                   level={level} changeLevel={changeLevel} has={has}/>
-            </div>,
+            children: <Leveldataoverride dstWorldSetting={dstWorldSetting} porklandSetting={porklandSetting}
+                                         levelName={levelName}
+                                         level={level} changeLevel={changeLevel} has={has}/>,
             key: 1,
         },
         {
             label: t('level.modoverrides'),
-            children: <div className={'scrollbar'} style={{
-                height: 'calc(100vh - 280px)',
-                minHeight: '400px',
-                maxHeight: '800px',
-                overflowY: 'auto',
-            }}><Modoverrides levelName={levelName} level={level}
-                             changeLevel={changeLevel} has={has}/>
-            </div>,
+            children: <Modoverrides levelName={levelName} level={level}
+                                    changeLevel={changeLevel} has={has}
+                                    onSyncFromMaster={onSyncFromMaster}
+                                    syncModLoading={syncModLoading}/>,
             key: 2,
         },
         {
@@ -128,7 +141,8 @@ const Leveldataoverride: React.FC<LevelItemProps> = (props) => {
             forceRender: true,
             key: '1',
             label: t('level.view'),
-            children: <LevelViewer leveldataoverride={leveldataoverride} dstWorldSetting={props.dstWorldSetting}
+            children: <LevelViewer leveldataoverride={leveldataoverride} modoverrides={props.level?.modoverrides || ''}
+                                   dstWorldSetting={props.dstWorldSetting}
                                    porklandSetting={props.porklandSetting}
                                    changeValue={(value) => {
                                        setLeveldataoverride(value)
@@ -169,30 +183,87 @@ const Leveldataoverride: React.FC<LevelItemProps> = (props) => {
 
 const Modoverrides: React.FC<LevelItemProps> = (props) => {
     const {theme} = useTheme();
+    const {t} = useTranslation();
     const editorRef = useRef<MonacoEditorRef>(null);
-    // editorRef?: React.RefObject<MonacoEditorRef>;
+    const valueRef = useRef(props.level?.modoverrides || '');
+    const [modoverrides, setModoverrides] = useState<string>(props.level?.modoverrides || '');
 
     useEffect(() => {
-        editorRef.current?.setValue(props.level?.modoverrides || '')
+        const next = props.level?.modoverrides || '';
+        if (next === valueRef.current) return;
+        valueRef.current = next;
+        setModoverrides(next);
+        editorRef.current?.setValue(next);
     }, [props.level?.modoverrides]);
-    return (<>
-        <div>
-            <MonacoEditor2 ref={editorRef}
-                           theme={theme === 'dark' ? 'vs-dark' : ''}
-                           style={{
-                               "height": "calc(100vh - 340px)",
-                               "minHeight": "300px",
-                               "maxHeight": "600px",
-                               "width": "100%"
-                           }}
-                           onChange={value => {
-                               if (props.changeLevel) {
-                                   props.changeLevel(props.levelName || '', {modoverrides: value})
-                               }
-                           }}
-            />
-        </div>
-    </>)
+
+    const updateModoverrides = (value: string, syncEditor: boolean) => {
+        valueRef.current = value;
+        setModoverrides(value);
+        if (props.changeLevel) {
+            props.changeLevel(props.levelName || '', {modoverrides: value});
+        }
+        if (syncEditor) {
+            editorRef.current?.setValue(value);
+        }
+    };
+
+    const items: TabsProps['items'] = [
+        {
+            forceRender: true,
+            key: '1',
+            label: t('level.view'),
+            children: <div className={'scrollbar'} style={{
+                height: 'calc(100vh - 380px)',
+                minHeight: '260px',
+                maxHeight: '600px',
+                overflowY: 'auto',
+            }}>
+                <ModoverridesViewer modoverrides={modoverrides}
+                                    onChange={value => updateModoverrides(value, true)}/>
+            </div>,
+        },
+        {
+            forceRender: true,
+            key: '2',
+            label: t('level.edit'),
+            children: <div>
+                <MonacoEditor2 ref={editorRef}
+                               value={modoverrides}
+                               theme={theme === 'dark' ? 'vs-dark' : ''}
+                               style={{
+                                   "height": "calc(100vh - 340px)",
+                                   "minHeight": "300px",
+                                   "maxHeight": "600px",
+                                   "width": "100%"
+                               }}
+                               onChange={value => updateModoverrides(value, false)}
+                />
+            </div>,
+        },
+        {
+            key: '3',
+            label: t('mod.UgcMod'),
+            children: <div className={'scrollbar'} style={{
+                height: 'calc(100vh - 380px)',
+                minHeight: '300px',
+                maxHeight: '640px',
+                overflowY: 'auto',
+            }}>
+                <UgcAcf embedded fixedLevelUuid={props.level?.uuid} fixedLevelName={props.levelName}/>
+            </div>,
+        },
+    ];
+
+    return <>
+        {props.level?.uuid !== 'Master' && props.onSyncFromMaster && (
+            <div style={{display: 'flex', justifyContent: 'flex-end', marginBottom: 8}}>
+                <Button loading={props.syncModLoading} onClick={props.onSyncFromMaster}>
+                    同步主机模组
+                </Button>
+            </div>
+        )}
+        <Tabs defaultActiveKey="1" type={'card'} items={items}/>
+    </>;
 }
 
 const ServerIni: React.FC<LevelItemProps> = (props) => {
@@ -361,7 +432,12 @@ const Level2 = () => {
     const [openRename, setOpenRename] = useState(false)
     const [openDownload, setOpenDownload] = useState(false)
     const [downloadFileName, setDownloadFileName] = useState<string>('')
+    const [archiveTab, setArchiveTab] = useState<string>('panel')
+    const [csCur, setCsCur] = useState<string>('')
     const [confirmLoading, setConfirmLoading] = useState(false)
+    const [syncModLoading, setSyncModLoading] = useState(false)
+    const [configStatuses, setConfigStatuses] = useState<Record<string, ConfigApplyStatus>>({})
+    const [luaJitEnabledLevels, setLuaJitEnabledLevels] = useState<string[]>([])
     const [deleteLevelName, setDeleteLevelName] = useState("")
     const [renameLevelUuid, setRenameLevelUuid] = useState("")
     const [renameLevelOldName, setRenameLevelOldName] = useState("")
@@ -374,15 +450,61 @@ const Level2 = () => {
         const saved = localStorage.getItem('level2-rename-tip-dismissed')
         return saved !== 'true'
     })
+    const [lavaarenaLua, setLavaarenaLua] = useState('')
+    const [quagmireLua, setQuagmireLua] = useState('')
+    const worldRulesRef = useRef<Record<string, any> | null>(null)
+    const dstWorldSettingRef = useRef<any>(defaultDstWorldSetting)
+    const porklandSettingRef = useRef<any>({})
+    const [forgeModEnabled, setForgeModEnabled] = useState(false)
+
+    const checkForgeModEnabled = (levels: LevelData[]) => levels.some(level => {
+        try {
+            const modObject = parse(level.modoverrides || 'return {}')
+            const entry = modObject?.['workshop-1938752683'] ?? modObject?.['1938752683']
+            return entry?.enabled === true
+        } catch {
+            return false
+        }
+    })
+
+    useEffect(() => {
+        getWorldCreateMeta().then(resp => {
+            if (resp?.code === 200) {
+                setLavaarenaLua(resp.data?.lavaarena || '')
+                setQuagmireLua(resp.data?.quagmire || '')
+                worldRulesRef.current = resp.data || null
+            }
+        }).catch(() => {})
+    }, [cluster])
 
     const changeLevel = (levelName: string, changeValue: Record<string, unknown>) => {
         const oldLevels = levelListRef.current
+        const previousLevel = oldLevels.find(level => level.levelName === levelName)
+        let nextChangeValue = changeValue
+        let autoMode: string | null = null
+        if (changeValue.modoverrides !== undefined && previousLevel) {
+            const mode = findNewlyEnabledSpecialMode(previousLevel.modoverrides || '', String(changeValue.modoverrides || ''))
+            const worldName = previousLevel.uuid || previousLevel.levelName
+            if (mode && isSpecialModeApplicable(mode, worldName)) {
+                const label = getSpecialModeLabel(mode)
+                const lua = getSpecialWorldRuleLua(worldRulesRef.current, mode, worldName)
+                if (lua) {
+                    nextChangeValue = {...changeValue, leveldataoverride: lua}
+                    autoMode = mode
+                } else {
+                    message.warning(`未获取到${label}世界规则配置，请刷新页面后重试`)
+                }
+            }
+        }
         levelListRef.current = oldLevels.map(level => {
             if (level.levelName === levelName) {
-                return {...level, ...changeValue}
+                return {...level, ...nextChangeValue}
             }
             return level
         })
+        if (changeValue.modoverrides !== undefined) {
+            setForgeModEnabled(checkForgeModEnabled(levelListRef.current))
+        }
 
         // 如果修改了 server_ini，更新对应标签的 label
         if (changeValue.server_ini && itemsRef.current && itemsRef.current.length > 0) {
@@ -441,7 +563,75 @@ const Level2 = () => {
             itemsRef.current = newItems
             setItems(newItems)
         }
+
+        if (autoMode && previousLevel) {
+            const updatedLevel = levelListRef.current.find(l => l.levelName === levelName)
+            if (updatedLevel && itemsRef.current) {
+                const newItems = itemsRef.current.map((item: any) => {
+                    if (item.key !== updatedLevel.uuid) return item
+                    return {
+                        ...item,
+                        children: <LevelItem
+                            dstWorldSetting={dstWorldSettingRef.current}
+                            porklandSetting={porklandSettingRef.current}
+                            level={updatedLevel}
+                            levelName={updatedLevel.levelName}
+                            changeLevel={changeLevel}
+                            has={has}
+                            onSyncFromMaster={handleSyncModoverrides}
+                            syncModLoading={syncModLoading}
+                        />,
+                    }
+                })
+                itemsRef.current = newItems
+                setItems(newItems)
+            }
+            const label = getSpecialModeLabel(autoMode)
+            message.success(`已检测到启用${label}模组，自动切换 ${previousLevel.levelName} 为${label}世界规则`)
+        }
     }
+
+    useEffect(() => {
+        if (archiveTab !== 'world') return
+        let cancelled = false
+        const loadStatus = () => {
+            getConfigApplyStatusApi().then(resp => {
+                if (cancelled || resp.code !== 200 || !resp.data) return
+                const map: Record<string, ConfigApplyStatus> = {}
+                resp.data.forEach(item => {
+                    map[item.levelName] = item
+                })
+                setConfigStatuses(map)
+            }).catch(() => {})
+        }
+        const loadLuaJitStatus = () => {
+            fetch('/api/luajit', {credentials: 'same-origin'}).then(resp => resp.json()).then(data => {
+                if (cancelled || data?.code !== 200 || !data.data) return
+                setLuaJitEnabledLevels(Array.isArray(data.data.enabled_levels) ? data.data.enabled_levels : [])
+            }).catch(() => {})
+        }
+        loadStatus()
+        loadLuaJitStatus()
+        const timer = setInterval(() => {
+            loadStatus()
+            loadLuaJitStatus()
+        }, 5000)
+        return () => {
+            cancelled = true
+            clearInterval(timer)
+        }
+    }, [archiveTab, cluster])
+
+    useEffect(() => {
+        fetch('/api/cluster/list', {credentials: 'same-origin', cache: 'no-store'})
+            .then(resp => resp.json())
+            .then(data => {
+                if (data && data.code === 200 && data.data) {
+                    setCsCur(data.data.current_cluster || '')
+                }
+            })
+            .catch(() => {})
+    }, [])
 
     useEffect(() => {
         setLoading(true);
@@ -455,11 +645,14 @@ const Level2 = () => {
                 ]);
                 setDstWorldSetting(dstWorldSetting);
                 setPorklandSetting(porklandSetting);
+                dstWorldSettingRef.current = dstWorldSetting;
+                porklandSettingRef.current = porklandSetting;
 
                 const resp = await getLevelListApi();
                 if (resp.code === 200 && resp.data) {
                     const levels = resp.data
                     levelListRef.current = levels
+                    setForgeModEnabled(checkForgeModEnabled(levels))
                     const items2 = levels.map(level => {
                         const closable = (level.uuid !== "Master" && has('allowAddLevel'))
                         if (lang === "en") {
@@ -517,6 +710,8 @@ const Level2 = () => {
                                 levelName={level.levelName}
                                 changeLevel={changeLevel}
                                 has={has}
+                                onSyncFromMaster={handleSyncModoverrides}
+                                syncModLoading={syncModLoading}
                             />,
                             key: level.uuid,
                             closable: closable,
@@ -606,6 +801,59 @@ const Level2 = () => {
         }
     }
 
+    const handleSyncModoverrides = async () => {
+        try {
+            setSyncModLoading(true)
+            const saveResp = await updateLevelsApi({levels: levelListRef.current})
+            if (saveResp.code !== 200) {
+                message.warning(saveResp.msg || t('level.save.error'))
+                return
+            }
+            const resp = await syncModoverridesFromMasterApi()
+            if (resp.code !== 200) {
+                message.warning(resp.msg || '同步主机模组失败')
+                return
+            }
+            const synced = resp.data?.synced || []
+            const master = levelListRef.current.find(level => level.uuid === 'Master')
+            const masterOverrides = master?.modoverrides || 'return {}'
+            levelListRef.current = levelListRef.current.map(level => level.uuid === 'Master'
+                ? level
+                : {...level, modoverrides: masterOverrides})
+            const updatedItems = itemsRef.current?.map((item: any) => {
+                const level = levelListRef.current.find(lv => lv.uuid === item?.key)
+                if (!level || level.uuid === 'Master') return item
+                return {
+                    ...item,
+                    children: <LevelItem
+                        dstWorldSetting={dstWorldSetting}
+                        porklandSetting={porklandSetting}
+                        level={level}
+                        levelName={level.levelName}
+                        changeLevel={changeLevel}
+                        has={has}
+                        onSyncFromMaster={handleSyncModoverrides}
+                        syncModLoading={syncModLoading}
+                    />,
+                }
+            })
+            if (updatedItems) {
+                itemsRef.current = updatedItems
+                setItems(updatedItems)
+            }
+            if (synced.length > 0) {
+                message.success(`已同步主机模组（启用状态与模组配置）到 ${synced.length} 个世界：${synced.join('、')}`)
+            } else {
+                message.info('没有需要同步的其他世界')
+            }
+        } catch (error) {
+            console.error(error)
+            message.error('同步主机模组失败')
+        } finally {
+            setSyncModLoading(false)
+        }
+    }
+
     const handleDownload = () => {
         setDownloadFileName(cluster || 'levels')
         setOpenDownload(true)
@@ -690,6 +938,8 @@ const Level2 = () => {
                                     level={level}
                                     changeLevel={changeLevel}
                                     has={has}
+                                    onSyncFromMaster={handleSyncModoverrides}
+                                    syncModLoading={syncModLoading}
                                 />
                             ),
                             closable: closable,
@@ -765,6 +1015,8 @@ const Level2 = () => {
                 levelName={levelName}
                 changeLevel={changeLevel}
                 has={has}
+                onSyncFromMaster={handleSyncModoverrides}
+                syncModLoading={syncModLoading}
             />,
             key: uuid,
             closable: has('allowAddLevel'),
@@ -808,7 +1060,9 @@ const Level2 = () => {
 
     const onEdit = (targetKey: string | React.MouseEvent<Element, MouseEvent> | React.KeyboardEvent<Element>, action: 'add' | 'remove') => {
         if (action === 'add') {
-            setOpenAdd(true);
+            if (has('allowAddLevel')) {
+                setOpenAdd(true);
+            }
         } else {
             remove(targetKey as string);
         }
@@ -871,7 +1125,23 @@ const Level2 = () => {
                 return
             }
 
-            if (body.type === "forest") {
+            if (body.type === 'lavaarena') {
+                if (!forgeModEnabled) {
+                    message.warning('请先在世界设置中启用 ReForged 熔炉模组，再添加熔炉世界')
+                    return
+                }
+                if (!lavaarenaLua) {
+                    message.warning('未获取到熔炉世界规则配置，请刷新页面后重试')
+                    return
+                }
+                body.leveldataoverride = lavaarenaLua
+            } else if (body.type === 'quagmire') {
+                if (!quagmireLua) {
+                    message.warning('未获取到暴食世界规则配置，请刷新页面后重试')
+                    return
+                }
+                body.leveldataoverride = quagmireLua
+            } else if (body.type === "forest") {
                 body.leveldataoverride = forest
             } else if (body.type === 'porkland') {
                 body.leveldataoverride = porkland
@@ -968,6 +1238,8 @@ const Level2 = () => {
                                 levelName={newLevelName}
                                 changeLevel={changeLevel}
                                 has={has}
+                                onSyncFromMaster={handleSyncModoverrides}
+                                syncModLoading={syncModLoading}
                             />
                         }
                     }
@@ -986,8 +1258,48 @@ const Level2 = () => {
         });
     };
 
-    return (<Skeleton loading={loading}>
-            {/* 重命名提示 */}
+    const navGroups: [string, [string, string][]][] = [
+        ['操作', [['panel', '面板操作']]],
+        ['存档配置', [['world', '世界设置'], ['room', '房间设置'], ['selector', '多层选择器']]],
+        ['模组与加速', [['luajit', 'LuaJIT 加速'], ['flPatch', 'FL 性能补丁']]],
+        ['自动任务', [['autoGameDown', '宕机恢复'], ['timedTask', '定时任务']]],
+        ['数据与备份', [['dashboard', '统计功能'], ['backup', '存档备份']]],
+    ]
+
+    const renderContent = () => {
+        if (archiveTab === 'luajit') {
+            return <iframe src="/api/luajit/page?scope=cluster" title="LuaJIT 加速" style={{width: '100%', height: 'calc(100vh - 220px)', minHeight: '560px', border: 0}}/>
+        }
+        if (archiveTab === 'panel') {
+            return <Suspense fallback={<div style={{padding: 24, textAlign: 'center'}}>正在加载面板操作...</div>}><Panel/></Suspense>
+        }
+        if (archiveTab === 'dashboard') {
+            return <Suspense fallback={<div style={{padding: 24, textAlign: 'center'}}>正在加载统计功能...</div>}><Dashboard/></Suspense>
+        }
+        if (archiveTab === 'backup') {
+            return <Suspense fallback={<div style={{padding: 24, textAlign: 'center'}}>正在加载存档备份...</div>}><Backup/></Suspense>
+        }
+        if (archiveTab === 'autoGameDown') {
+            return <Suspense fallback={<div style={{padding: 24, textAlign: 'center'}}>正在加载宕机恢复...</div>}><AutoGameDown/></Suspense>
+        }
+        if (archiveTab === 'flPatch') {
+            return <Suspense fallback={<div style={{padding: 24, textAlign: 'center'}}>正在加载FL性能补丁...</div>}><FlPatch/></Suspense>
+        }
+        if (archiveTab === 'timedTask') {
+            return <Suspense fallback={<div style={{padding: 24, textAlign: 'center'}}>正在加载定时任务...</div>}><TimedTask active/></Suspense>
+        }
+        if (archiveTab === 'room') {
+            return <Suspense fallback={<div style={{padding: 24, textAlign: 'center'}}>正在加载房间设置...</div>}><ClusterIni/></Suspense>
+        }
+        if (archiveTab === 'selector') {
+            return <Suspense fallback={<div style={{padding: 24, textAlign: 'center'}}>正在加载多层选择器...</div>}>
+                <Assembly cluster={csCur} reload={() => window.location.reload()}/>
+            </Suspense>
+        }
+        if (archiveTab === 'world') {
+            return (
+                <>
+                                {/* 重命名提示 */}
             {showRenameTip && (
                 <Alert
                     message={t('level2.renameTip.message')}
@@ -1009,30 +1321,100 @@ const Level2 = () => {
             {levelListRef.current.length === 0 && (<>
                 <Empty description={t('level.empty')}/>
             </>)}
+            {(() => {
+                const statusList = Object.values(configStatuses)
+                const needRestart = statusList.filter(item => item.running && item.needsRestart)
+                const runningList = statusList.filter(item => item.running)
+                if (needRestart.length > 0) {
+                    return <Alert
+                        type="warning"
+                        showIcon
+                        style={{marginBottom: 12}}
+                        message={`以下世界配置已修改但尚未重启，重启对应世界后生效：${needRestart.map(item => item.levelName).join('、')}`}
+                    />
+                }
+                if (runningList.length > 0) {
+                    return <Alert
+                        type="success"
+                        showIcon
+                        style={{marginBottom: 12}}
+                        message="运行中的世界已应用最新配置"
+                    />
+                }
+                return null
+            })()}
             <Tabs
                 tabPosition={'top'}
                 style={{
                     height: 'calc(100vh - 240px)',
                     minHeight: '500px',
                 }}
-                hideAdd
+                hideAdd={!has('allowAddLevel')}
                 type="editable-card"
                 onChange={onChange}
                 activeKey={activeKey}
                 onEdit={onEdit}
                 items={items}
             />
+            {activeKey && configStatuses[activeKey] && (
+                <div style={{marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap'}}>
+                    {configStatuses[activeKey].running
+                        ? (configStatuses[activeKey].needsRestart
+                            ? <Tag color="orange">当前世界配置已修改，需要重启后生效</Tag>
+                            : <Tag color="green">当前世界配置已应用</Tag>)
+                        : <Tag>当前世界未运行，启动后生效</Tag>}
+                    {luaJitEnabledLevels.includes(activeKey)
+                        ? <Tag color="blue">当前世界已启用 LuaJIT</Tag>
+                        : <Tag>当前世界未启用 LuaJIT</Tag>}
+                </div>
+            )}
             <Divider/>
             <Space size={8} wrap>
                 <Button type={"primary"} onClick={handleSave}>{t('level.save')}</Button>
-                {has('allowAddLevel') &&
-                    <Button type={"primary"} onClick={() => setOpenAdd(true)}>{t('level.add')}</Button>
-                }
                 <Upload beforeUpload={handleUpload} showUploadList={false}>
                     <Button type={'primary'}>{t('level2.import.button')}</Button>
                 </Upload>
                 <Button type={'primary'} onClick={handleDownload}>{t('backup.download')}</Button>
             </Space>
+                </>
+            )
+        }
+        return null
+    }
+
+    const nav = (
+        <div style={{width: 210, maxWidth: '100%', flexShrink: 0, border: '1px solid rgba(127,127,127,.22)', borderRadius: 10, padding: 8, background: 'rgba(127,127,127,.06)'}}>
+            {navGroups.map(group => (
+                <div key={group[0]} style={{marginBottom: 4}}>
+                    <div style={{fontSize: 12, opacity: .6, padding: '8px 10px 4px', letterSpacing: 1}}>{group[0]}</div>
+                    {group[1].map(item => (
+                        <button
+                            key={item[0]}
+                            type="button"
+                            onClick={() => setArchiveTab(item[0])}
+                            style={{
+                                display: 'block', width: '100%', height: 36, padding: '0 12px', marginBottom: 2,
+                                border: 'none', borderRadius: 8,
+                                background: archiveTab === item[0] ? 'rgba(22,119,255,.14)' : 'transparent',
+                                color: archiveTab === item[0] ? '#1677ff' : 'inherit',
+                                cursor: 'pointer', font: 'inherit', textAlign: 'left',
+                                fontWeight: archiveTab === item[0] ? 600 : 400,
+                            }}
+                        >{item[1]}</button>
+                    ))}
+                </div>
+            ))}
+        </div>
+    )
+
+    return (<Skeleton loading={loading}>
+        <div style={{display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap'}}>
+            {nav}
+            <div style={{flex: 1, minWidth: 320}}>
+                {renderContent()}
+            </div>
+        </div>
+
         {/* Add Level Modal */}
         <Modal
             title={t('level.add')}
@@ -1089,6 +1471,10 @@ const Level2 = () => {
                         <Radio value={'forest'}>{t('level.type.forest')}</Radio>
                         <Radio value={'cave'}>{t('level.type.caves')}</Radio>
                         <Radio value={'porkland'}>{t('level.type.porkland')}</Radio>
+                        <Radio value={'lavaarena'} disabled={!forgeModEnabled}>
+                            熔炉{forgeModEnabled ? '（熔炉模组规则）' : '（需先启用 ReForged 熔炉模组）'}
+                        </Radio>
+                        <Radio value={'quagmire'}>暴食（暴食世界规则）</Radio>
                     </Radio.Group>
                 </Form.Item>
             </Form>

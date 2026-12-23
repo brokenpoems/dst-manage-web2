@@ -39,6 +39,26 @@ export async function updateLevelsApi(levels: { levels: LevelData[] }): Promise<
   return response.data;
 }
 
+export async function syncModoverridesFromMasterApi(): Promise<ApiResponse<{ synced: string[] }>> {
+  const url = `/api/cluster/level/sync-modoverrides`;
+  const response = await http.post(url);
+  return response.data;
+}
+
+export interface ConfigApplyStatus {
+  levelName: string;
+  running: boolean;
+  needsRestart: boolean;
+  configUpdatedAt?: string;
+  processStartedAt?: string;
+}
+
+export async function getConfigApplyStatusApi(): Promise<ApiResponse<ConfigApplyStatus[]>> {
+  const url = `/api/cluster/level/config-status`;
+  const response = await http.get(url);
+  return response.data;
+}
+
 // Level Config APIs
 export async function getLevelConfigApi(cluster: string): Promise<ApiResponse<Record<string, unknown>>> {
   const url = '/api/game/8level/config';
@@ -146,6 +166,27 @@ export async function saveClusterIniApi(
 ): Promise<ApiResponse<void>> {
   const url = '/api/game/8level/clusterIni';
   const response = await http.post(url, data, {
+    headers: {
+      'Cluster': cluster,
+    }
+  });
+  return response.data;
+}
+
+export async function getClusterIniRawApi(cluster: string, file = 'cluster.ini'): Promise<ApiResponse<string>> {
+  const url = '/api/game/8level/clusterIni/raw';
+  const response = await http.get(url, {
+    params: { file },
+    headers: {
+      'Cluster': cluster,
+    }
+  });
+  return response.data;
+}
+
+export async function saveClusterIniRawApi(cluster: string, content: string, file = 'cluster.ini'): Promise<ApiResponse<void>> {
+  const url = '/api/game/8level/clusterIni/raw';
+  const response = await http.post(url, { file, content }, {
     headers: {
       'Cluster': cluster,
     }
@@ -262,6 +303,30 @@ export async function getFreeUDPPortApi(cluster: string): Promise<ApiResponse<nu
   return response.data;
 }
 
+export interface LevelSnapshot {
+  index: string;
+  sessionId: string;
+  day: number;
+  season: string;
+  phase: string;
+  size: number;
+  createTime: number;
+  fileName: string;
+}
+
+export async function getLevelSnapshotListApi(
+  cluster: string,
+  levelName: string
+): Promise<ApiResponse<LevelSnapshot[]>> {
+  const url = `/api/game/level/snapshot/list?levelName=${levelName}`;
+  const response = await http.get(url, {
+    headers: {
+      'Cluster': cluster,
+    }
+  });
+  return response.data;
+}
+
 export async function readLevelServerLogApi(
   cluster: string,
   levelName: string,
@@ -272,6 +337,33 @@ export async function readLevelServerLogApi(
     headers: {
       'Cluster': cluster,
     }
+  });
+  return response.data;
+}
+
+export async function getStartCommandApi(
+  cluster: string,
+  levelName?: string
+): Promise<ApiResponse<string>> {
+  const url = '/api/game/8level/start/command';
+  const response = await http.get(url, {
+    params: levelName ? { levelName } : {},
+    headers: {
+      'Cluster': cluster,
+    },
+  });
+  return response.data;
+}
+
+export async function restartLevelApi(
+  cluster: string,
+  levelName: string
+): Promise<ApiResponse<void>> {
+  const url = `/api/game/8level/restart?levelName=${encodeURIComponent(levelName)}`;
+  const response = await http.get(url, {
+    headers: {
+      'Cluster': cluster,
+    },
   });
   return response.data;
 }

@@ -17,6 +17,20 @@ function getLevelObject(value: string): Record<string, any> {
     }
 }
 
+function isPorklandPresetEnabled(modoverrides?: string) {
+    if (!modoverrides) return false;
+    try {
+        const modObject = parse(modoverrides);
+        const entry = modObject?.['workshop-3322803908'] ?? modObject?.['3322803908'];
+        if (entry?.enabled !== true) return false;
+        const options = entry?.configuration_options;
+        if (options && options.enable_porkland_preset === false) return false;
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 type LuaNode = {
     type: string;
     range: [number, number];
@@ -64,10 +78,11 @@ interface GroupProps {
     leveldataoverrideObject: Record<string, any>;
     onStateChange: (name: string, newValue: any) => void;
     changeValue: (value: string) => void;
+    lockedItems?: Record<string, boolean>;
 }
 
 const Group: React.FC<GroupProps> = ({
-    leveldataoverride, data, url, leveldataoverrideObject, onStateChange, changeValue
+    leveldataoverride, data, url, leveldataoverrideObject, onStateChange, changeValue, lockedItems
 }) => {
     function iconStyle(group: string, item: any) {
         const atlas = item.atlas ?? data[group].atlas
@@ -106,6 +121,7 @@ const Group: React.FC<GroupProps> = ({
                                                     leveldataoverride={leveldataoverride ?? ''}
                                                     onStateChange={onStateChange}
                                                     changeValue={changeValue}
+                                                    disabled={value.locked === true || lockedItems?.[key2] === true}
                                                 />
                                             </div>
                                         </div>
@@ -126,6 +142,7 @@ interface ItemProps {
     leveldataoverride: string,
     onStateChange: (name: string, newValue: any) => void;
     changeValue: (value: string) => void;
+    disabled?: boolean;
 }
 
 const Item: React.FC<ItemProps> = ({
@@ -135,7 +152,8 @@ const Item: React.FC<ItemProps> = ({
                                        name,
                                        leveldataoverride,
                                        onStateChange,
-                                       changeValue
+                                       changeValue,
+                                       disabled
                                    }) => {
     const {t} = useTranslation();
     const isDefault = currentValue == null || currentValue === defaultValue;
@@ -159,6 +177,7 @@ const Item: React.FC<ItemProps> = ({
                 onChange={handleChange}
                 className={selectClassName}
                 options={options}
+                disabled={disabled}
             />
         </div>
     );
@@ -166,10 +185,11 @@ const Item: React.FC<ItemProps> = ({
 
 const LevelViewEditor: React.FC<{
     leveldataoverride?: string;
+    modoverrides?: string;
     dstWorldSetting: any;
     changeValue: (value: string) => void;
     porklandSetting: any;
-}> = ({leveldataoverride, dstWorldSetting, changeValue, porklandSetting}) => {
+}> = ({leveldataoverride, modoverrides, dstWorldSetting, changeValue, porklandSetting}) => {
 
     const {t} = useTranslation();
     const {i18n} = useTranslation();
@@ -199,10 +219,56 @@ const LevelViewEditor: React.FC<{
     const cavesWorldGenGroup = lang.includes('zh') ? dstWorldSetting.zh.cave.WORLDGEN_GROUP : dstWorldSetting.en.cave.WORLDGEN_GROUP;
     const cavesWorldSettingsGroup = lang.includes('zh') ? dstWorldSetting.zh.cave.WORLDSETTINGS_GROUP : dstWorldSetting.en.cave.WORLDSETTINGS_GROUP;
 
+    const scroll = (children: React.ReactNode) => (
+        <div className={'scrollbar'} style={{
+            height: 'calc(100vh - 500px)',
+            minHeight: 260,
+            maxHeight: 800,
+            overflowY: 'auto',
+        }}>{children}</div>
+    );
+
+    const porklandPresetFixed = isPorklandPresetEnabled(modoverrides);
+    const isPorklandLevel = levelType === 'porkland' || levelType === 'hamlet';
+    useEffect(() => {
+        if (!isPorklandLevel || !porklandPresetFixed) return;
+        if (!leveldataoverride || leveldataoverrideObject?.task_set === 'porkland') return;
+        try {
+            const next = updateOverride(leveldataoverride, 'task_set', 'porkland');
+            setLeveldataoverrideObject(current => ({...(current || {}), task_set: 'porkland'}));
+            changeValue(next);
+        } catch (error) {
+            console.log(error);
+        }
+    }, [isPorklandLevel, porklandPresetFixed, leveldataoverrideObject, leveldataoverride, changeValue]);
+
+    const porklandWorldGenGroup = (() => {
+        const base = porklandSetting?.WORLDGEN_GROUP;
+        if (!base || !porklandPresetFixed) return base;
+        const groups: Record<string, any> = {};
+        Object.entries(base).forEach(([groupKey, group]: [string, any]) => {
+            const items: Record<string, any> = {};
+            Object.entries(group?.items || {}).forEach(([itemKey, itemValue]: [string, any]) => {
+                if (itemKey === 'task_set') {
+                    items[itemKey] = {
+                        ...itemValue,
+                        value: 'porkland',
+                        desc: {porkland: itemValue?.desc?.porkland || '村庄'},
+                        locked: true,
+                    };
+                } else {
+                    items[itemKey] = itemValue;
+                }
+            });
+            groups[groupKey] = {...group, items};
+        });
+        return groups;
+    })();
+
     const porklandItems = [
         {
             label: t("level.worldSettings"),
-            children: <Group
+            children: scroll(<Group
                 leveldataoverride={leveldataoverride ?? ''}
                 data={porklandSetting?.WORLDSETTINGS_GROUP}
                 url={"/misc/customization_porkland.webp"}
@@ -211,21 +277,21 @@ const LevelViewEditor: React.FC<{
                     setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-            />,
+            />),
             key: '1'
         },
         {
             label: t("level.worldGeneration"),
-            children: <Group
+            children: scroll(<Group
                 leveldataoverride={leveldataoverride ?? ''}
-                data={porklandSetting?.WORLDGEN_GROUP}
+                data={porklandWorldGenGroup}
                 url={"/misc/customization_porkland.webp"}
                 leveldataoverrideObject={leveldataoverrideObject}
                 onStateChange={(name, newValue) => {
                     setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-            />,
+            />),
             key: '2'
         }
     ];
@@ -233,7 +299,7 @@ const LevelViewEditor: React.FC<{
     const forestItems = [
         {
             label: t("level.worldSettings"),
-            children: <Group
+            children: scroll(<Group
                 leveldataoverride={leveldataoverride ?? ''}
                 data={forestWorldSettingsGroup}
                 url={"/misc/worldsettings_customization.webp"}
@@ -242,12 +308,12 @@ const LevelViewEditor: React.FC<{
                     setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-            />,
+            />),
             key: '1'
         },
         {
             label: t("level.worldGeneration"),
-            children: <Group
+            children: scroll(<Group
                 leveldataoverride={leveldataoverride ?? ''}
                 data={forestWorldGenGroup}
                 url={"/misc/worldgen_customization.webp"}
@@ -256,15 +322,108 @@ const LevelViewEditor: React.FC<{
                     setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-            />,
+            />),
             key: '2'
         }
     ];
 
+    const buildSpecialItems = (mode: 'lavaarena' | 'quagmire' | 'shipwrecked' | 'volcanoworld') => {
+        const overrideKeys = new Set(Object.keys(leveldataoverrideObject || {}));
+        const filterGroups = (groups: Record<string, any> | undefined) => {
+            const result: Record<string, any> = {};
+            Object.keys(groups || {}).forEach(groupKey => {
+                const group = groups[groupKey];
+                const items: Record<string, any> = {};
+                Object.entries(group?.items || {}).forEach(([itemKey, itemValue]) => {
+                    if (overrideKeys.has(itemKey)) items[itemKey] = {...(itemValue as any)};
+                });
+                if (Object.keys(items).length > 0) result[groupKey] = {...group, items};
+            });
+            return result;
+        };
+        const useCaveGroups = mode === 'volcanoworld';
+        const worldGenGroup = filterGroups(useCaveGroups ? cavesWorldGenGroup : forestWorldGenGroup);
+        const worldSettingsGroup = filterGroups(useCaveGroups ? cavesWorldSettingsGroup : forestWorldSettingsGroup);
+        const isZh = lang.includes('zh');
+        let patches: Record<string, Record<string, string>> = {};
+        if (mode === 'lavaarena') {
+            let forgeModEnabled = false;
+            try {
+                const modObject = modoverrides ? parse(modoverrides) : {};
+                const forgeEntry = modObject?.['workshop-1938752683'] ?? modObject?.['1938752683'];
+                forgeModEnabled = forgeEntry?.enabled === true;
+            } catch {
+                forgeModEnabled = false;
+            }
+            if (forgeModEnabled) {
+                patches = {
+                    task_set: {lavaarena_taskset: isZh ? '熔炉' : 'The Forge'},
+                    start_location: {lavaarena: isZh ? '熔炉' : 'The Forge'},
+                };
+            }
+        } else if (mode === 'quagmire') {
+            patches = {
+                task_set: {quagmire_taskset: isZh ? '暴食' : 'The Gorge'},
+                start_location: {quagmire_startlocation: isZh ? '暴食' : 'The Gorge'},
+            };
+        } else if (mode === 'shipwrecked') {
+            patches = {
+                task_set: {shipwrecked: isZh ? '海难' : 'Shipwrecked'},
+                start_location: {shipwrecked_default: isZh ? '海难' : 'Shipwrecked'},
+            };
+        } else {
+            patches = {
+                task_set: {volcano: isZh ? '火山' : 'Volcano'},
+                start_location: {volcano_default: isZh ? '火山' : 'Volcano'},
+            };
+        }
+        Object.values(worldGenGroup).forEach((group: any) => {
+            Object.keys(patches).forEach(key => {
+                const item = group?.items?.[key];
+                if (item) group.items[key] = {...item, desc: {...(item.desc || {}), ...patches[key]}};
+            });
+        });
+        return [
+            {
+                label: t("level.worldSettings"),
+                children: scroll(<Group
+                    leveldataoverride={leveldataoverride ?? ''}
+                    data={worldSettingsGroup}
+                    url={"/misc/worldsettings_customization.webp"}
+                    leveldataoverrideObject={leveldataoverrideObject}
+                    onStateChange={(name, newValue) => {
+                        setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
+                    }}
+                    changeValue={changeValue}
+                />),
+                key: '1'
+            },
+            {
+                label: t("level.worldGeneration"),
+                children: scroll(<Group
+                    leveldataoverride={leveldataoverride ?? ''}
+                    data={worldGenGroup}
+                    url={"/misc/worldgen_customization.webp"}
+                    leveldataoverrideObject={leveldataoverrideObject}
+                    onStateChange={(name, newValue) => {
+                        setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
+                    }}
+                    changeValue={changeValue}
+                />),
+                key: '2'
+            }
+        ];
+    };
+
+    const lavaarenaItems = buildSpecialItems('lavaarena');
+    const quagmireItems = buildSpecialItems('quagmire');
+    const shipwreckedItems = buildSpecialItems('shipwrecked');
+    const volcanoworldItems = buildSpecialItems('volcanoworld');
+
     const caveItems = [
         {
             label: t("level.worldSettings"),
-            children: <Group
+            children: scroll(<Group
                 leveldataoverride={leveldataoverride ?? ''}
                 data={cavesWorldSettingsGroup}
                 url={"/misc/worldsettings_customization.webp"}
@@ -273,12 +432,12 @@ const LevelViewEditor: React.FC<{
                     setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-            />,
+            />),
             key: 3,
         },
         {
             label: t("level.worldGeneration"),
-            children: <Group
+            children: scroll(<Group
                 leveldataoverride={leveldataoverride ?? ''}
                 data={cavesWorldGenGroup}
                 url={"/misc/worldgen_customization.webp"}
@@ -287,26 +446,24 @@ const LevelViewEditor: React.FC<{
                     setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-            />,
+            />),
             key: 4,
         },
     ];
 
     return (
         <>
-            <div className={'scrollbar'} style={{
-                "height": "calc(100vh - 420px)",
-                "minHeight": "300px",
-                overflowY: 'auto',
-            }}>
-                {levelType === 'forest' && <Tabs items={forestItems}/>}
-                {levelType === 'cave' && <Tabs items={caveItems}/>}
-                {levelType === 'porkland' && <Tabs items={porklandItems}/>}
-                {(levelType !== 'forest' && levelType !== 'cave' && levelType !== 'porkland') && (
-                    <Alert style={{marginBottom: '4px'}} message={`${t("level.warning.not.support.view")} ${levelType}`}
-                           type="info" showIcon closable/>
-                )}
-            </div>
+            {levelType === 'forest' && <Tabs items={forestItems}/>}
+            {levelType === 'cave' && <Tabs items={caveItems}/>}
+            {isPorklandLevel && <Tabs items={porklandItems}/>}
+            {levelType === 'lavaarena' && <Tabs items={lavaarenaItems}/>}
+            {levelType === 'quagmire' && <Tabs items={quagmireItems}/>}
+            {levelType === 'shipwrecked' && <Tabs items={shipwreckedItems}/>}
+            {levelType === 'volcanoworld' && <Tabs items={volcanoworldItems}/>}
+            {!!levelType && !['forest', 'cave', 'porkland', 'hamlet', 'lavaarena', 'quagmire', 'shipwrecked', 'volcanoworld'].includes(levelType) && (
+                <Alert style={{marginBottom: '4px'}} message={`${t("level.warning.not.support.view")} ${levelType}`}
+                       type="info" showIcon closable/>
+            )}
         </>
     );
 }

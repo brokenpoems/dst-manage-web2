@@ -86,6 +86,7 @@ const NameList: React.FC<NameListProps> = ({title, tips, getApi, saveApi}) => {
     const [loading, setLoading] = useState<boolean>(false);
     const [spin, setSpin] = useState<boolean>(false);
     const [batchText, setBatchText] = useState<string>('');
+    const [directText, setDirectText] = useState<string>('');
     const [searchText, setSearchText] = useState<string>('');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc' | null>(null);
     const [form] = Form.useForm();
@@ -143,6 +144,24 @@ const NameList: React.FC<NameListProps> = ({title, tips, getApi, saveApi}) => {
         a.click();
         URL.revokeObjectURL(url);
         message.success(t('namelist.export.success'));
+    };
+
+    const handleDirectAdd = () => {
+        const value = directText.trim();
+        if (!value) {
+            message.warning(t('namelist.batchAdd.emptyWarning'));
+            return;
+        }
+        const list = form.getFieldValue("list") || [];
+        if (list.includes(value)) {
+            message.warning(t('namelist.add.duplicate'));
+            return;
+        }
+        form.setFieldsValue({
+            list: [...list, value]
+        });
+        setDirectText('');
+        message.success(t('namelist.batchAdd.successCount', {count: 1}));
     };
 
     const handleBatchAdd = () => {
@@ -246,6 +265,23 @@ const NameList: React.FC<NameListProps> = ({title, tips, getApi, saveApi}) => {
                                         const filteredFields = getFilteredFields(fields);
                                         return (
                                             <>
+                                                <Space wrap size={8} style={{marginBottom: '12px'}}>
+                                                    <Input
+                                                        value={directText}
+                                                        onChange={(e) => setDirectText(e.target.value)}
+                                                        onPressEnter={handleDirectAdd}
+                                                        placeholder={t('namelist.kuid.placeholder')}
+                                                        style={{width: '280px'}}
+                                                        allowClear
+                                                    />
+                                                    <Button
+                                                        type="primary"
+                                                        icon={<PlusOutlined/>}
+                                                        onClick={handleDirectAdd}
+                                                    >
+                                                        {t('namelist.add.button')}
+                                                    </Button>
+                                                </Space>
                                                 <Card
                                                     title={
                                                         <div style={{
@@ -279,8 +315,8 @@ const NameList: React.FC<NameListProps> = ({title, tips, getApi, saveApi}) => {
                                                 <div
                                                     className={'scrollbar'}
                                                     style={{
-                                                        height: 'calc(100vh - 620px)',
-                                                        minHeight: '300px',
+                                                        height: 'calc(100vh - 700px)',
+                                                        minHeight: '200px',
                                                         overflowY: 'auto',
                                                     }}
                                                 >
@@ -333,39 +369,38 @@ const NameList: React.FC<NameListProps> = ({title, tips, getApi, saveApi}) => {
                                                         ))
                                                     )}
                                                 </div>
-                                            </Card>
-                                            <br/>
-                                            {/* 批量粘贴添加 */}
-                                            <div>
-                                                <Title
-                                                    style={{
-                                                        margin: 0,
-                                                        paddingBottom: 8
-                                                    }}
-                                                    level={5}
-                                                >
-                                                    {t('namelist.batchAdd.title')}
-                                                </Title>
-
-                                                <div>
-                                                    <TextArea
-                                                        value={batchText}
-                                                        onChange={(e) => setBatchText(e.target.value)}
-                                                        placeholder={t('namelist.batchAdd.placeholder')}
-                                                        rows={6}
+                                                {/* 批量粘贴添加 */}
+                                                <div style={{borderTop: '1px solid rgba(128, 128, 128, 0.25)', marginTop: 12, paddingTop: 12}}>
+                                                    <Title
                                                         style={{
-                                                            marginBottom: 8
+                                                            margin: 0,
+                                                            paddingBottom: 8
                                                         }}
-                                                    />
-                                                    <Button
-                                                        type="primary"
-                                                        icon={<PlusOutlined/>}
-                                                        onClick={handleBatchAdd}
+                                                        level={5}
                                                     >
-                                                        {t('namelist.batchAdd.parseButton')}
-                                                    </Button>
+                                                        {t('namelist.batchAdd.title')}
+                                                    </Title>
+
+                                                    <div>
+                                                        <TextArea
+                                                            value={batchText}
+                                                            onChange={(e) => setBatchText(e.target.value)}
+                                                            placeholder={t('namelist.batchAdd.placeholder')}
+                                                            rows={4}
+                                                            style={{
+                                                                marginBottom: 8
+                                                            }}
+                                                        />
+                                                        <Button
+                                                            type="primary"
+                                                            icon={<PlusOutlined/>}
+                                                            onClick={handleBatchAdd}
+                                                        >
+                                                            {t('namelist.batchAdd.parseButton')}
+                                                        </Button>
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            </Card>
                                         </>
                                     );
                                     }}
